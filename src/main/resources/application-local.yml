@@ -1,0 +1,36 @@
+spring:
+  config:
+    import: "optional:file:./.env[.properties]"
+  docker:
+    compose:
+      enabled: true
+      file: ./compose.yaml
+      lifecycle-management: start-only
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+
+app:
+  datasource:
+    postgres:
+      url: jdbc:postgresql://127.0.0.1:${LIFESTYLE_PG_PORT:15432}/lifestyle_vector
+      username: lifestyle_vector
+      password: ${LIFESTYLE_PG_PASSWORD}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+    doc-expansion: none
+    display-request-duration: true
+    csrf:
+      enabled: true
+
+logging:
+  level:
+    org.hibernate.SQL: DEBUG

@@ -1,0 +1,89 @@
+spring:
+  application:
+    name: lifestyle
+
+  docker:
+    compose:
+      enabled: false
+
+  # STS 실행 환경에서 SPRING_PROFILES_ACTIVE=local 지정
+  datasource:
+    driver-class-name: oracle.jdbc.OracleDriver
+    url: ${ORACLE_DB_URL}
+    username: ${ORACLE_DB_USERNAME}
+    password: ${ORACLE_DB_PASSWORD}
+
+  jpa:
+    open-in-view: false
+    show-sql: false
+    hibernate:
+      ddl-auto: none
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+  sql:
+    init:
+      mode: never
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 35MB
+
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        model: ${OPENAI_CHAT_MODEL:gpt-6-luna}
+        reasoning-effort: "none"
+        temperature: 0.2
+        max-completion-tokens: 1024
+      embedding:
+        model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    vectorstore:
+      type: none
+      pgvector:
+        index-type: hnsw
+        distance-type: cosine-distance
+        dimensions: 1536
+        initialize-schema: false
+
+  security:
+    oauth2:
+      client:
+        registration:
+          google: 
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_PASSWORD}
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope:
+            - profile
+            - email
+
+# PostgreSQL 전용 DataSource 구성 시 바인딩할 사용자 정의 속성
+app:
+  datasource:
+    postgres:
+      url: ${POSTGRES_DB_URL}
+      username: ${POSTGRES_DB_USERNAME}
+      password: ${POSTGRES_DB_PASSWORD}
+      driver-class-name: org.postgresql.Driver
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: lax
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    org.hibernate.SQL: "OFF"
+    org.hibernate.orm.jdbc.bind: "OFF"
