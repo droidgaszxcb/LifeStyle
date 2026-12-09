@@ -1,6 +1,8 @@
 package com.team.lifestyle.config;
 
 
+import java.io.IOException;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -8,9 +10,11 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
 
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 
 @Configuration
@@ -84,8 +88,24 @@ public class SecurityConfig {
                     response.setStatus(204);
                 })
             );
+        
+        // 로그인 안 함 → 401, 권한 없음 → 403 (Controller 전에 막히는 경우)
+        http.exceptionHandling(auth -> auth
+                .authenticationEntryPoint((request, response, e) ->
+                        writeError(response, ErrorCode.UNAUTHORIZED))
+                .accessDeniedHandler((request, response, e) ->
+                        writeError(response, ErrorCode.FORBIDDEN))
+        );
 		
 		return http.build();
 		
 	}
+	// Security 단계에서 막힐 때 ErrorResponseDto와 같은 모양으로 응답
+    private void writeError(HttpServletResponse response, ErrorCode errorCode) throws IOException {
+        response.setStatus(errorCode.getStatus().value());
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"code\":\"" + errorCode.name()
+                + "\",\"message\":\"" + errorCode.getMessage()
+                + "\",\"errors\":[]}");
+    }
 }
