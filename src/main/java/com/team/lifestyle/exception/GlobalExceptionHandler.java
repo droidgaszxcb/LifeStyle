@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.validation.BindException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -47,6 +48,17 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponseDto> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
         return toResponse(ErrorCode.INVALID_INPUT,
                 List.of(new FieldErrorDto(e.getName(), "형식이 올바르지 않습니다.")));
+    }
+
+    // 쿼리스트링을 객체로 받을 때(@ModelAttribute)와 @Valid 검증 실패 시 필드별 오류
+    // (MethodArgumentNotValidException도 BindException을 상속하므로 여기서 함께 처리)
+    @ExceptionHandler(BindException.class)
+    public ResponseEntity<ErrorResponseDto> handleBind(BindException e) {
+        List<FieldErrorDto> errors = e.getFieldErrors().stream()
+                .map(error -> new FieldErrorDto(error.getField(),
+                        error.isBindingFailure() ? "형식이 올바르지 않습니다." : error.getDefaultMessage()))
+                .toList();
+        return toResponse(ErrorCode.INVALID_INPUT, errors);
     }
 
     // 업로드 파일 크기 초과

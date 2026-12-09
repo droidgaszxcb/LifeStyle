@@ -1,0 +1,209 @@
+package com.team.lifestyle.repository;
+
+import static com.team.lifestyle.entity.QBrandEntity.brandEntity;
+import static com.team.lifestyle.entity.QCategoryEntity.categoryEntity;
+import static com.team.lifestyle.entity.QFurnitureSpecEntity.furnitureSpecEntity;
+import static com.team.lifestyle.entity.QProductColorEntity.productColorEntity;
+import static com.team.lifestyle.entity.QProductEntity.productEntity;
+import static com.team.lifestyle.entity.QProductMaterialEntity.productMaterialEntity;
+import static com.team.lifestyle.entity.QProductOptionEntity.productOptionEntity;
+import static com.team.lifestyle.entity.QProductTagEntity.productTagEntity;
+import static com.team.lifestyle.entity.QTagEntity.tagEntity;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Repository;
+
+import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.NumberPath;
+import com.querydsl.jpa.JPAExpressions;
+import com.querydsl.jpa.impl.JPAQueryFactory;
+import com.team.lifestyle.dto.ProductSearchCondition;
+import com.team.lifestyle.entity.ProductEntity;
+import com.team.lifestyle.entity.QBrandEntity;
+import com.team.lifestyle.entity.QCategoryEntity;
+import com.team.lifestyle.enums.ProductSaleStatus;
+
+import lombok.RequiredArgsConstructor;
+
+// 상품 목록 검색 (조건이 들어온 것만 골라 붙이는 동적 쿼리)
+@Repository
+@RequiredArgsConstructor
+public class ProductQueryRepository {
+
+    private static final String ENABLED = "Y";
+
+    private final JPAQueryFactory factory;
+
+    public Page<ProductEntity> search(ProductSearchCondition condition, List<Long> categoryIds,
+            List<ProductSaleStatus> saleStatuses, Pageable pageable) {
+
+        BooleanBuilder where = new BooleanBuilder();
+        where.and(productEntity.saleStatus.in(saleStatuses));
+        where.and(categoryIn(categoryIds));
+        where.and(brandEq(condition.getBrandId()));
+        where.and(priceBetween(condition.getMinPrice(), condition.getMaxPrice()));
+        where.and(keywordMatches(condition.getKeyword()));
+        where.and(hasColor(condition.getColor()));
+        where.and(hasSize(condition.getSizeId()));
+        where.and(hasMaterial(condition.getMaterialId()));
+        where.and(furnitureSizeMatches(condition));
+
+        // 1) 이번 페이지 상품 (브랜드는 fetchJoin으로 같은 SELECT에서 함께)
+        List<ProductEntity> content = factory
+                .selectFrom(productEntity)
+                .leftJoin(productEntity.brand, brandEntity).fetchJoin()
+                .where(where)
+                .orderBy(orderBy(condition.getSort()))
+                .offset(pageable.getOffset())
+                .limit(pageable.getPageSize())
+                .fetch();
+
+        // 2) 전체 개수 (페이지 수 계산용)
+        Long total = factory
+                .select(productEntity.count())
+                .from(productEntity)
+                .where(where)
+                .fetchOne();
+
+        return new PageImpl<>(content, pageable, total == null ? 0 : total);
+    }
+
+    // ---- 조건 메서드: 값이 없으면 null을 돌려주고, BooleanBuilder는 null 조건을 무시한다 ----
+
+    private BooleanExpression categoryIn(List<Long> categoryIds) {
+        return categoryIds == null ? null : productEntity.categoryId.in(categoryIds);
+    }
+
+    private BooleanExpression brandEq(Long brandId) {
+        return brandId == null ? null : productEntity.brand.brandId.eq(brandId);
+    }
+
+    private BooleanBuilder priceBetween(Long minPrice, Long maxPrice) {
+        BooleanBuilder builder = new BooleanBuilder();
+        if (minPrice != null) {
+            builder.and(productEntity.basePrice.goe(minPrice));
+        }
+        if (maxPrice != null) {
+            builder.and(productEntity.basePrice.loe(maxPrice));
+        }
+        return builder;
+    }
+
+    // 키워드: 상품명 · 브랜드명 · 태그명 · 카테고리명(상품의 카테고리 또는 그 상위 카테고리)
+    private BooleanBuilder keywordMatches(String keyword) {
+        BooleanBuilder builder = new BooleanBuilder();
+        if (keyword == null) {
+            return builder;
+        }
+
+        QCategoryEntity parent = new QCategoryEntity("parentCategory");
+        QBrandEntity keywordBrand = new QBrandEntity("keywordBrand");
+
+        builder.or(productEntity.productName.containsIgnoreCase(keyword));
+        // 브랜드는 서브쿼리로 확인 (조인으로 하면 브랜드 없는 상품이 개수 쿼리에서 빠질 수 있음)
+        builder.or(JPAExpressions.selectOne()
+                .from(keywordBrand)
+                .where(keywordBrand.brandId.eq(productEntity.brand.brandId),
+                        keywordBrand.brandName.containsIgnoreCase(keyword))
+                .exists());
+        builder.or(JPAExpressions.selectOne()
+                .from(productTagEntity, tagEntity)
+                .where(productTagEntity.productId.eq(productEntity.productId),
+                        productTagEntity.tagId.eq(tagEntity.tagId),
+                        tagEntity.enabled.eq(ENABLED),
+                        tagEntity.tagName.containsIgnoreCase(keyword))
+                .exists());
+        builder.or(JPAExpressions.selectOne()
+                .from(categoryEntity)
+                .where(categoryEntity.categoryId.eq(productEntity.categoryId),
+                        categoryEntity.categoryName.containsIgnoreCase(keyword)
+                                .or(categoryEntity.parentCategoryId.in(
+                                        JPAExpressions.select(parent.categoryId)
+                                                .from(parent)
+                                                .where(parent.categoryName.containsIgnoreCase(keyword)))))
+                .exists());
+        return builder;
+    }
+
+    private BooleanExpression hasColor(String color) {
+        if (color == null) {
+            return null;
+        }
+        return JPAExpressions.selectOne()
+                .from(productColorEntity)
+                .where(productColorEntity.productId.eq(productEntity.productId),
+                        productColorEntity.colorName.eq(color))
+                .exists();
+    }
+
+    private BooleanExpression hasSize(Long sizeId) {
+        if (sizeId == null) {
+            return null;
+        }
+        return JPAExpressions.selectOne()
+                .from(productOptionEntity)
+                .where(productOptionEntity.productId.eq(productEntity.productId),
+                        productOptionEntity.enabled.eq(ENABLED),
+                        productOptionEntity.sizeId.eq(sizeId))
+                .exists();
+    }
+
+    private BooleanExpression hasMaterial(Long materialId) {
+        if (materialId == null) {
+            return null;
+        }
+        return JPAExpressions.selectOne()
+                .from(productMaterialEntity)
+                .where(productMaterialEntity.productId.eq(productEntity.productId),
+                        productMaterialEntity.materialId.eq(materialId))
+                .exists();
+    }
+
+    // 가구 치수: 가로·깊이·높이 조건을 모두 만족하는 옵션이 하나라도 있는 상품
+    private BooleanExpression furnitureSizeMatches(ProductSearchCondition condition) {
+        if (!condition.hasFurnitureSize()) {
+            return null;
+        }
+
+        BooleanBuilder sizeWhere = new BooleanBuilder();
+        sizeWhere.and(between(furnitureSpecEntity.widthMm, condition.getMinWidth(), condition.getMaxWidth()));
+        sizeWhere.and(between(furnitureSpecEntity.depthMm, condition.getMinDepth(), condition.getMaxDepth()));
+        sizeWhere.and(between(furnitureSpecEntity.heightMm, condition.getMinHeight(), condition.getMaxHeight()));
+
+        return JPAExpressions.selectOne()
+                .from(productOptionEntity, furnitureSpecEntity)
+                .where(productOptionEntity.productId.eq(productEntity.productId),
+                        productOptionEntity.enabled.eq(ENABLED),
+                        furnitureSpecEntity.productOptionId.eq(productOptionEntity.productOptionId),
+                        sizeWhere)
+                .exists();
+    }
+
+    private BooleanBuilder between(NumberPath<BigDecimal> path, Integer min, Integer max) {
+        BooleanBuilder builder = new BooleanBuilder();
+        if (min != null) {
+            builder.and(path.goe(BigDecimal.valueOf(min)));
+        }
+        if (max != null) {
+            builder.and(path.loe(BigDecimal.valueOf(max)));
+        }
+        return builder;
+    }
+
+    // 정렬: 모르는 값은 최신순. 값이 같으면 번호 내림차순으로 순서 고정
+    private OrderSpecifier<?>[] orderBy(String sort) {
+        OrderSpecifier<?> first = switch (sort) {
+            case "priceAsc" -> productEntity.basePrice.asc();
+            case "priceDesc" -> productEntity.basePrice.desc();
+            default -> productEntity.createdAt.desc();
+        };
+        return new OrderSpecifier<?>[] { first, productEntity.productId.desc() };
+    }
+}

@@ -1,5 +1,6 @@
 package com.team.lifestyle.service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,12 +14,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.team.lifestyle.dto.PageResponseDto;
 import com.team.lifestyle.dto.ProductListDto;
+import com.team.lifestyle.dto.ProductSearchCondition;
+import com.team.lifestyle.entity.CategoryEntity;
 import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.entity.ProductImageEntity;
 import com.team.lifestyle.enums.ProductImageType;
 import com.team.lifestyle.enums.ProductSaleStatus;
+import com.team.lifestyle.exception.BusinessException;
+import com.team.lifestyle.exception.ErrorCode;
+import com.team.lifestyle.repository.CategoryRepository;
 import com.team.lifestyle.repository.ProductImageRepository;
-import com.team.lifestyle.repository.ProductRepository;
+import com.team.lifestyle.repository.ProductQueryRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -30,22 +36,65 @@ public class ProductService {
     private static final List<ProductSaleStatus> VISIBLE_STATUSES =
             List.of(ProductSaleStatus.ON_SALE, ProductSaleStatus.SOLD_OUT);
 
-    private final ProductRepository productRepository;
+    private final ProductQueryRepository productQueryRepository;
     private final ProductImageRepository productImageRepository;
+    private final CategoryRepository categoryRepository;
 
     // 이미지 주소 앞부분 (로컬: /images/). 공통 이미지 주소 클래스가 생기면 그쪽으로 옮긴다
     @Value("${app.image.base-url}")
     private String imageBaseUrl;
 
     @Transactional(readOnly = true)
-    public PageResponseDto<ProductListDto> getProducts(int page, int size, String sort) {
-        PageRequest pageRequest = PageResponseDto.toPageRequest(page, size, toSort(sort));
-        Page<ProductEntity> result = productRepository.findBySaleStatusIn(VISIBLE_STATUSES, pageRequest);
+    public PageResponseDto<ProductListDto> getProducts(ProductSearchCondition condition) {
+        validate(condition);
+
+        // 정렬은 ProductQueryRepository가 condition.sort로 처리하므로 여기서는 페이지만
+        PageRequest pageRequest = PageResponseDto.toPageRequest(condition.getPage(), condition.getSize(), Sort.unsorted());
+        List<Long> categoryIds = findCategoryIds(condition.getCategoryId());
+
+        Page<ProductEntity> result = productQueryRepository.search(condition, categoryIds, VISIBLE_STATUSES, pageRequest);
 
         Map<Long, String> mainImageUrls = findMainImageUrls(result.getContent());
 
         return PageResponseDto.from(result,
                 product -> ProductListDto.from(product, mainImageUrls.get(product.getProductId())));
+    }
+
+    // 입력값 정리와 범위 확인
+    private void validate(ProductSearchCondition condition) {
+        condition.setKeyword(trimToNull(condition.getKeyword()));
+        condition.setColor(trimToNull(condition.getColor()));
+
+        checkRange("minPrice", "maxPrice", condition.getMinPrice(), condition.getMaxPrice());
+        checkRange("minWidth", "maxWidth", toLong(condition.getMinWidth()), toLong(condition.getMaxWidth()));
+        checkRange("minDepth", "maxDepth", toLong(condition.getMinDepth()), toLong(condition.getMaxDepth()));
+        checkRange("minHeight", "maxHeight", toLong(condition.getMinHeight()), toLong(condition.getMaxHeight()));
+    }
+
+    // 최솟값·최댓값은 0 이상이고, 둘 다 있으면 최솟값 <= 최댓값
+    private void checkRange(String minField, String maxField, Long min, Long max) {
+        if (min != null && min < 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, minField, "0 이상이어야 합니다.");
+        }
+        if (max != null && max < 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, maxField, "0 이상이어야 합니다.");
+        }
+        if (min != null && max != null && min > max) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, minField, maxField + "보다 클 수 없습니다.");
+        }
+    }
+
+    // 선택한 카테고리 + 바로 아래 하위 카테고리 번호 (카테고리 조건이 없으면 null)
+    private List<Long> findCategoryIds(Long categoryId) {
+        if (categoryId == null) {
+            return null;
+        }
+        List<Long> ids = new ArrayList<>();
+        ids.add(categoryId);
+        for (CategoryEntity child : categoryRepository.findByParentCategoryId(categoryId)) {
+            ids.add(child.getCategoryId());
+        }
+        return ids;
     }
 
     // 이번 페이지 상품들의 대표 이미지를 한 번에 조회해서 상품 번호 → 이미지 주소로 정리
@@ -68,14 +117,14 @@ public class ProductService {
         return urls;
     }
 
-    // 정렬 이름 → Sort. 모르는 값은 최신순
-    private Sort toSort(String sort) {
-        Sort order = switch (sort) {
-            case "priceAsc" -> Sort.by(Sort.Direction.ASC, "basePrice");
-            case "priceDesc" -> Sort.by(Sort.Direction.DESC, "basePrice");
-            default -> Sort.by(Sort.Direction.DESC, "createdAt");
-        };
-        // 값이 같을 때 순서가 바뀌지 않도록 번호로 한 번 더 정렬
-        return order.and(Sort.by(Sort.Direction.DESC, "productId"));
+    private String trimToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private Long toLong(Integer value) {
+        return value == null ? null : value.longValue();
     }
 }
