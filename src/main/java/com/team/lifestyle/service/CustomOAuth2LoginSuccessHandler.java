@@ -28,9 +28,9 @@ public class CustomOAuth2LoginSuccessHandler
         CustomOAuth2User oauthUser = (CustomOAuth2User) authentication.getPrincipal();
 
         if (oauthUser.getMemberId() == null) {
-            response.sendRedirect("/api/test/signup");
+            response.sendRedirect("/signup");
         } else {
-            response.sendRedirect("/api/auth/me");
+            response.sendRedirect("/");
         }
     }
 }

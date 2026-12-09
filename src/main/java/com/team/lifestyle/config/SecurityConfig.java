@@ -4,7 +4,6 @@ package com.team.lifestyle.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
@@ -24,9 +23,6 @@ public class SecurityConfig {
 	
 	@Bean
 	SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-		
-		// CORS 설정
-        http.cors(Customizer.withDefaults());
 		
         //csrf
 		http.csrf(auth -> auth.spa());
@@ -65,6 +61,7 @@ public class SecurityConfig {
                     "/v3/api-docs/**",
                     "/v3/api-docs.yaml"
                 ).permitAll()
+                .requestMatchers(HttpMethod.GET, "/images/**").permitAll()
                 // 나머지 요청
                 .anyRequest().hasAnyRole("USER", "ADMIN")
             );

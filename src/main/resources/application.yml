@@ -8,10 +8,10 @@ spring:
 
   # STS 실행 환경에서 SPRING_PROFILES_ACTIVE=local 지정
   datasource:
-    driver-class-name: oracle.jdbc.OracleDriver
-    url: ${ORACLE_DB_URL}
-    username: ${ORACLE_DB_USERNAME}
-    password: ${ORACLE_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    url: ${POSTGRES_DB_URL}
+    username: ${POSTGRES_DB_USERNAME}
+    password: ${POSTGRES_DB_PASSWORD}
 
   jpa:
     open-in-view: false
@@ -40,7 +40,7 @@ spring:
       embedding:
         model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
     vectorstore:
-      type: none
+      type: pgvector
       pgvector:
         index-type: hnsw
         distance-type: cosine-distance
@@ -61,12 +61,9 @@ spring:
 
 # PostgreSQL 전용 DataSource 구성 시 바인딩할 사용자 정의 속성
 app:
-  datasource:
-    postgres:
-      url: ${POSTGRES_DB_URL}
-      username: ${POSTGRES_DB_USERNAME}
-      password: ${POSTGRES_DB_PASSWORD}
-      driver-class-name: org.postgresql.Driver
+  image:
+    upload-dir: C:/lifestyle/uploads/
+    base-url: /images/
 
 server:
   port: ${SERVER_PORT:8080}

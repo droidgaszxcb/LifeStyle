@@ -11,9 +11,7 @@ spring:
       hibernate:
         format_sql: true
 
-app:
   datasource:
-    postgres:
       url: jdbc:postgresql://127.0.0.1:${LIFESTYLE_PG_PORT:15432}/lifestyle_vector
       username: lifestyle_vector
       password: ${LIFESTYLE_PG_PASSWORD}

@@ -1,8 +1,8 @@
 spring:
   datasource:
-    url: ${TEST_ORACLE_DB_URL}
-    username: ${TEST_ORACLE_DB_USERNAME}
-    password: ${TEST_ORACLE_DB_PASSWORD}
+    url: ${TEST_POSTGRES_DB_URL}
+    username: ${TEST_POSTGRES_DB_USERNAME}
+    password: ${TEST_POSTGRES_DB_PASSWORD}
   ai:
     model:
       chat: none
@@ -15,10 +15,5 @@ spring:
         transcription: none
     openai:
       api-key: "test-placeholder"
-
-app:
-  datasource:
-    postgres:
-      url: ${TEST_POSTGRES_DB_URL}
-      username: ${TEST_POSTGRES_DB_USERNAME}
-      password: ${TEST_POSTGRES_DB_PASSWORD}
+    vectorstore:
+      type: none
