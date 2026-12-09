@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.team.lifestyle.dto.PageResponseDto;
 import com.team.lifestyle.dto.ProductListDto;
 import com.team.lifestyle.dto.ProductSearchCondition;
+import com.team.lifestyle.dto.RatingSummaryDto;
 import com.team.lifestyle.entity.CategoryEntity;
 import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.entity.ProductImageEntity;
@@ -54,10 +55,16 @@ public class ProductService {
 
         Page<ProductEntity> result = productQueryRepository.search(condition, categoryIds, VISIBLE_STATUSES, pageRequest);
 
-        Map<Long, String> mainImageUrls = findMainImageUrls(result.getContent());
+        List<Long> productIds = result.getContent().stream()
+                .map(ProductEntity::getProductId)
+                .toList();
+        Map<Long, String> mainImageUrls = findMainImageUrls(productIds);
+        Map<Long, RatingSummaryDto> ratings = productQueryRepository.findRatingSummaries(productIds);
 
         return PageResponseDto.from(result,
-                product -> ProductListDto.from(product, mainImageUrls.get(product.getProductId())));
+                product -> ProductListDto.from(product,
+                        mainImageUrls.get(product.getProductId()),
+                        ratings.getOrDefault(product.getProductId(), RatingSummaryDto.EMPTY)));
     }
 
     // 입력값 정리와 범위 확인
@@ -98,11 +105,7 @@ public class ProductService {
     }
 
     // 이번 페이지 상품들의 대표 이미지를 한 번에 조회해서 상품 번호 → 이미지 주소로 정리
-    private Map<Long, String> findMainImageUrls(List<ProductEntity> products) {
-        List<Long> productIds = products.stream()
-                .map(ProductEntity::getProductId)
-                .toList();
-
+    private Map<Long, String> findMainImageUrls(List<Long> productIds) {
         Map<Long, String> urls = new HashMap<>();
         if (productIds.isEmpty()) {
             return urls;

@@ -8,10 +8,13 @@ import static com.team.lifestyle.entity.QProductEntity.productEntity;
 import static com.team.lifestyle.entity.QProductMaterialEntity.productMaterialEntity;
 import static com.team.lifestyle.entity.QProductOptionEntity.productOptionEntity;
 import static com.team.lifestyle.entity.QProductTagEntity.productTagEntity;
+import static com.team.lifestyle.entity.QReviewEntity.reviewEntity;
 import static com.team.lifestyle.entity.QTagEntity.tagEntity;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -19,15 +22,20 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.Tuple;
+import com.querydsl.core.types.Order;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.NumberPath;
 import com.querydsl.jpa.JPAExpressions;
+import com.querydsl.jpa.JPQLQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import com.team.lifestyle.dto.ProductSearchCondition;
+import com.team.lifestyle.dto.RatingSummaryDto;
 import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.entity.QBrandEntity;
 import com.team.lifestyle.entity.QCategoryEntity;
+import com.team.lifestyle.entity.QReviewEntity;
 import com.team.lifestyle.enums.ProductSaleStatus;
 
 import lombok.RequiredArgsConstructor;
@@ -197,13 +205,58 @@ public class ProductQueryRepository {
         return builder;
     }
 
+    // 여러 상품의 평균 평점·리뷰 수를 한 번에 조회 (리뷰가 없는 상품은 결과에 없음)
+    public Map<Long, RatingSummaryDto> findRatingSummaries(List<Long> productIds) {
+        Map<Long, RatingSummaryDto> summaries = new HashMap<>();
+        if (productIds.isEmpty()) {
+            return summaries;
+        }
+
+        List<Tuple> rows = factory
+                .select(reviewEntity.productId, reviewEntity.rating.avg(), reviewEntity.count())
+                .from(reviewEntity)
+                .where(reviewEntity.productId.in(productIds))
+                .groupBy(reviewEntity.productId)
+                .fetch();
+
+        for (Tuple row : rows) {
+            summaries.put(row.get(reviewEntity.productId),
+                    RatingSummaryDto.of(row.get(reviewEntity.rating.avg()), row.get(reviewEntity.count())));
+        }
+        return summaries;
+    }
+
     // 정렬: 모르는 값은 최신순. 값이 같으면 번호 내림차순으로 순서 고정
     private OrderSpecifier<?>[] orderBy(String sort) {
+        if ("rating".equals(sort)) {
+            return ratingOrder();
+        }
         OrderSpecifier<?> first = switch (sort) {
             case "priceAsc" -> productEntity.basePrice.asc();
             case "priceDesc" -> productEntity.basePrice.desc();
             default -> productEntity.createdAt.desc();
         };
         return new OrderSpecifier<?>[] { first, productEntity.productId.desc() };
+    }
+
+    // 평점순: 평균 평점 높은 순 → 리뷰 많은 순 → 최신 번호 순. 리뷰 없는 상품은 맨 뒤
+    private OrderSpecifier<?>[] ratingOrder() {
+        QReviewEntity avgReview = new QReviewEntity("avgReview");
+        QReviewEntity countReview = new QReviewEntity("countReview");
+
+        JPQLQuery<Double> averageRating = JPAExpressions
+                .select(avgReview.rating.avg())
+                .from(avgReview)
+                .where(avgReview.productId.eq(productEntity.productId));
+        JPQLQuery<Long> reviewCount = JPAExpressions
+                .select(countReview.count())
+                .from(countReview)
+                .where(countReview.productId.eq(productEntity.productId));
+
+        return new OrderSpecifier<?>[] {
+                new OrderSpecifier<>(Order.DESC, averageRating, OrderSpecifier.NullHandling.NullsLast),
+                new OrderSpecifier<>(Order.DESC, reviewCount),
+                productEntity.productId.desc()
+        };
     }
 }
