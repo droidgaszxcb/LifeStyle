@@ -66,6 +66,12 @@ public class SecurityConfig {
                     "/v3/api-docs.yaml"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/images/**").permitAll()
+                // 카테고리·상품 조회 (누구나)
+                .requestMatchers(HttpMethod.GET,
+                    "/api/categories",
+                    "/api/products",
+                    "/api/products/**"
+                ).permitAll()
                 // 나머지 요청
                 .anyRequest().hasAnyRole("USER", "ADMIN")
             );
