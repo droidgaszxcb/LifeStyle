@@ -7,9 +7,12 @@ import com.team.lifestyle.enums.ProductSaleStatus;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -27,7 +30,12 @@ public class ProductEntity {
     private Long productId;
 
     private Long categoryId;
-    private Long brandId;
+
+    // 브랜드 (없을 수 있음). 필요할 때만 조회하도록 LAZY
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "brandId")
+    private BrandEntity brand;
+
     private String productName;
     private String description;
     private Long basePrice;
