@@ -35,7 +35,10 @@ import com.team.lifestyle.dto.RatingSummaryDto;
 import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.entity.QBrandEntity;
 import com.team.lifestyle.entity.QCategoryEntity;
+import com.team.lifestyle.entity.QOrderEntity;
+import com.team.lifestyle.entity.QOrderItemEntity;
 import com.team.lifestyle.entity.QReviewEntity;
+import com.team.lifestyle.enums.OrderStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
 
 import lombok.RequiredArgsConstructor;
@@ -215,7 +218,8 @@ public class ProductQueryRepository {
         List<Tuple> rows = factory
                 .select(reviewEntity.productId, reviewEntity.rating.avg(), reviewEntity.count())
                 .from(reviewEntity)
-                .where(reviewEntity.productId.in(productIds))
+                .where(reviewEntity.productId.in(productIds),
+                        orderNotCanceled(reviewEntity, "summary"))
                 .groupBy(reviewEntity.productId)
                 .fetch();
 
@@ -247,16 +251,32 @@ public class ProductQueryRepository {
         JPQLQuery<Double> averageRating = JPAExpressions
                 .select(avgReview.rating.avg())
                 .from(avgReview)
-                .where(avgReview.productId.eq(productEntity.productId));
+                .where(avgReview.productId.eq(productEntity.productId),
+                        orderNotCanceled(avgReview, "avg"));
         JPQLQuery<Long> reviewCount = JPAExpressions
                 .select(countReview.count())
                 .from(countReview)
-                .where(countReview.productId.eq(productEntity.productId));
+                .where(countReview.productId.eq(productEntity.productId),
+                        orderNotCanceled(countReview, "count"));
 
         return new OrderSpecifier<?>[] {
                 new OrderSpecifier<>(Order.DESC, averageRating, OrderSpecifier.NullHandling.NullsLast),
                 new OrderSpecifier<>(Order.DESC, reviewCount),
                 productEntity.productId.desc()
         };
+    }
+
+    // 리뷰의 주문이 취소되지 않았는지 (평점은 취소된 주문의 리뷰를 빼고 계산 - 명세 F-REV-05)
+    // aliasPrefix: 한 쿼리 안에서 서브쿼리 별칭이 겹치지 않게 붙이는 이름
+    static BooleanExpression orderNotCanceled(QReviewEntity review, String aliasPrefix) {
+        QOrderItemEntity orderItem = new QOrderItemEntity(aliasPrefix + "OrderItem");
+        QOrderEntity order = new QOrderEntity(aliasPrefix + "Order");
+
+        return JPAExpressions.selectOne()
+                .from(orderItem, order)
+                .where(orderItem.orderItemId.eq(review.orderItemId),
+                        order.orderId.eq(orderItem.orderId),
+                        order.orderStatus.ne(OrderStatus.CANCELED))
+                .exists();
     }
 }
