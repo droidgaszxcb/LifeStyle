@@ -88,6 +88,18 @@ public class ProductQueryRepository {
         return new PageImpl<>(content, pageable, total == null ? 0 : total);
     }
 
+    // 상품 번호들로 상품을 브랜드와 함께 조회 (찜 목록 등). 순서는 보장하지 않는다
+    public List<ProductEntity> findAllWithBrand(List<Long> productIds) {
+        if (productIds.isEmpty()) {
+            return List.of();
+        }
+        return factory
+                .selectFrom(productEntity)
+                .leftJoin(productEntity.brand, brandEntity).fetchJoin()
+                .where(productEntity.productId.in(productIds))
+                .fetch();
+    }
+
     // 메인 페이지 신상품: 최근 등록순으로 limit개
     public List<ProductEntity> findNewProducts(List<ProductSaleStatus> saleStatuses, int limit) {
         return factory

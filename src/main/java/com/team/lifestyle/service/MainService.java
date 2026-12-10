@@ -20,13 +20,16 @@ public class MainService {
     private final ProductQueryRepository productQueryRepository;
 
     @Transactional(readOnly = true)
-    public MainDto getMain() {
+    // loginMemberId: 로그인한 회원 번호 (비로그인이면 null). 카드에 찜 여부 표시용
+    public MainDto getMain(Long loginMemberId) {
         return new MainDto(
                 // 카테고리 바로가기: 카테고리 조회 API와 같은 트리 ("전체" 제외)
                 categoryService.getCategoryTree(),
                 productService.toCards(
-                        productQueryRepository.findNewProducts(ProductService.VISIBLE_STATUSES, PRODUCT_COUNT)),
+                        productQueryRepository.findNewProducts(ProductService.VISIBLE_STATUSES, PRODUCT_COUNT),
+                        loginMemberId),
                 productService.toCards(
-                        productQueryRepository.findPopularProducts(ProductService.VISIBLE_STATUSES, PRODUCT_COUNT)));
+                        productQueryRepository.findPopularProducts(ProductService.VISIBLE_STATUSES, PRODUCT_COUNT),
+                        loginMemberId));
     }
 }

@@ -2,8 +2,10 @@ package com.team.lifestyle.service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -28,6 +30,7 @@ import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.repository.CategoryRepository;
 import com.team.lifestyle.repository.ProductImageRepository;
 import com.team.lifestyle.repository.ProductQueryRepository;
+import com.team.lifestyle.repository.WishlistRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -42,13 +45,15 @@ public class ProductService {
     private final ProductQueryRepository productQueryRepository;
     private final ProductImageRepository productImageRepository;
     private final CategoryRepository categoryRepository;
+    private final WishlistRepository wishlistRepository;
 
     // 이미지 주소 앞부분 (로컬: /images/). 공통 이미지 주소 클래스가 생기면 그쪽으로 옮긴다
     @Value("${app.image.base-url}")
     private String imageBaseUrl;
 
     @Transactional(readOnly = true)
-    public PageResponseDto<ProductListDto> getProducts(ProductSearchCondition condition) {
+    // loginMemberId: 로그인한 회원 번호 (비로그인이면 null). 카드에 찜 여부 표시용
+    public PageResponseDto<ProductListDto> getProducts(ProductSearchCondition condition, Long loginMemberId) {
         validate(condition);
 
         // 정렬은 ProductQueryRepository가 condition.sort로 처리하므로 여기서는 페이지만
@@ -57,25 +62,35 @@ public class ProductService {
 
         Page<ProductEntity> result = productQueryRepository.search(condition, categoryIds, VISIBLE_STATUSES, pageRequest);
 
-        return PageResponseDto.from(result, cardMapper(result.getContent()));
+        return PageResponseDto.from(result, cardMapper(result.getContent(), loginMemberId));
     }
 
     // 상품 Entity 목록 → 상품 카드 목록 (메인 페이지 등 페이지 없는 목록용)
-    public List<ProductListDto> toCards(List<ProductEntity> products) {
-        return products.stream().map(cardMapper(products)).toList();
+    public List<ProductListDto> toCards(List<ProductEntity> products, Long loginMemberId) {
+        return products.stream().map(cardMapper(products, loginMemberId)).toList();
     }
 
-    // 상품들의 대표 이미지·평점을 한 번에 조회해 두고, 상품 하나를 카드로 바꾸는 함수를 돌려준다
-    private Function<ProductEntity, ProductListDto> cardMapper(List<ProductEntity> products) {
+    // 상품들의 대표 이미지·평점·찜 여부를 한 번에 조회해 두고, 상품 하나를 카드로 바꾸는 함수를 돌려준다
+    private Function<ProductEntity, ProductListDto> cardMapper(List<ProductEntity> products, Long loginMemberId) {
         List<Long> productIds = products.stream()
                 .map(ProductEntity::getProductId)
                 .toList();
         Map<Long, String> mainImageUrls = findMainImageUrls(productIds);
         Map<Long, RatingSummaryDto> ratings = productQueryRepository.findRatingSummaries(productIds);
+        Set<Long> wishedIds = findWishedProductIds(loginMemberId, productIds);
 
         return product -> ProductListDto.from(product,
                 mainImageUrls.get(product.getProductId()),
-                ratings.getOrDefault(product.getProductId(), RatingSummaryDto.EMPTY));
+                ratings.getOrDefault(product.getProductId(), RatingSummaryDto.EMPTY),
+                wishedIds.contains(product.getProductId()));
+    }
+
+    // 비로그인이거나 상품이 없으면 조회하지 않는다
+    private Set<Long> findWishedProductIds(Long loginMemberId, List<Long> productIds) {
+        if (loginMemberId == null || productIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(wishlistRepository.findWishedProductIds(loginMemberId, productIds));
     }
 
     // 입력값 정리와 범위 확인
