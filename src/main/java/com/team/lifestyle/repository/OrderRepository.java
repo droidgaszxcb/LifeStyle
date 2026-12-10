@@ -1,8 +1,14 @@
 package com.team.lifestyle.repository;
 
+import java.time.LocalDateTime;
+import java.util.Collection;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.team.lifestyle.entity.OrderEntity;
 import com.team.lifestyle.enums.OrderStatus;
@@ -17,4 +23,12 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
     // 내 주문 중 한 상태만 (주문 내역의 상태 탭)
     Page<OrderEntity> findByMemberIdAndOrderStatusOrderByCreatedAtDescOrderIdDesc(
             Long memberId, OrderStatus orderStatus, Pageable pageable);
+
+    // 지금 상태가 allowed 중 하나일 때만 CANCELED로 바꾼다. 바뀐 줄 수(0 또는 1)를 돌려준다
+    // 같은 주문을 두 번 동시에 취소해도 DB가 한 줄씩 차례로 처리해서, 두 번째는 0이 된다 (중복 처리 방지)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update OrderEntity o set o.orderStatus = :canceled, o.cancelledAt = :now "
+            + "where o.orderId = :orderId and o.orderStatus in :allowed")
+    int cancelIfStatusIn(@Param("orderId") Long orderId, @Param("allowed") Collection<OrderStatus> allowed,
+            @Param("canceled") OrderStatus canceled, @Param("now") LocalDateTime now);
 }

@@ -49,4 +49,20 @@ public class OrderStatusHistoryEntity {
     private String reasonDetail;
 
     private LocalDateTime changedAt;
+
+    // 상태가 바뀔 때 한 줄 남긴다. 취소가 아니면 cancelReason, reasonDetail은 null
+    public static OrderStatusHistoryEntity of(Long orderId, Long actorId, MemberRole actorRole,
+            OrderStatus beforeStatus, OrderStatus afterStatus, String cancelReason, String reasonDetail,
+            LocalDateTime changedAt) {
+        OrderStatusHistoryEntity history = new OrderStatusHistoryEntity();
+        history.orderId = orderId;
+        history.actorId = actorId;
+        history.actorRole = actorRole;
+        history.beforeStatus = beforeStatus;
+        history.afterStatus = afterStatus;
+        history.cancelReason = cancelReason;
+        history.reasonDetail = reasonDetail;
+        history.changedAt = changedAt;
+        return history;
+    }
 }

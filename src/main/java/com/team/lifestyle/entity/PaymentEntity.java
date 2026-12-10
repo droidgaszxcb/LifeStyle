@@ -41,4 +41,13 @@ public class PaymentEntity {
     private LocalDateTime paidAt;
 
     private LocalDateTime cancelledAt;
+
+    // 주문 취소와 함께 결제도 취소 (모의 결제라 실제 환불 연동은 없다)
+    public void cancel(LocalDateTime now) {
+        if (paymentStatus == PaymentStatus.CANCELED) {
+            return;
+        }
+        this.paymentStatus = PaymentStatus.CANCELED;
+        this.cancelledAt = now;
+    }
 }

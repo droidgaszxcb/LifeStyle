@@ -3,11 +3,14 @@ package com.team.lifestyle.controller;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.team.lifestyle.dto.CustomOAuth2User;
+import com.team.lifestyle.dto.OrderCancelRequest;
 import com.team.lifestyle.dto.OrderDetailDto;
 import com.team.lifestyle.dto.OrderSummaryDto;
 import com.team.lifestyle.dto.PageResponseDto;
@@ -47,5 +50,16 @@ public class OrderController {
     public OrderDetailDto getOrder(@PathVariable("orderId") Long orderId,
             @Parameter(hidden = true) @AuthenticationPrincipal CustomOAuth2User user) {
         return orderService.getOrder(user.getMemberId(), orderId);
+    }
+
+    @Operation(summary = "주문 취소",
+            description = "주문 완료(ORDERED)만, 주문 전체 취소. cancelReason = CHANGE_OF_MIND / ORDER_MISTAKE / REORDER / OTHER "
+                    + "(OTHER면 reasonDetail 필수, 500자까지). 재고 복구(품절이던 옵션·상품은 판매중으로), 결제 취소, 상태 기록을 한 번에. "
+                    + "취소된 주문 상세를 돌려준다. 이미 취소·배송 준비 이후 409, 남의 주문 403, 없는 주문 404")
+    @PostMapping("/{orderId}/cancel")
+    public OrderDetailDto cancel(@PathVariable("orderId") Long orderId,
+            @RequestBody(required = false) OrderCancelRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal CustomOAuth2User user) {
+        return orderService.cancel(user.getMemberId(), orderId, request);
     }
 }

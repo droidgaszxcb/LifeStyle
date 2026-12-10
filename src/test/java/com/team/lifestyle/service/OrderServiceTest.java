@@ -2,11 +2,17 @@ package com.team.lifestyle.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -19,12 +25,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
 import com.team.lifestyle.dto.OrderDetailDto;
+import com.team.lifestyle.dto.OrderCancelRequest;
 import com.team.lifestyle.dto.OrderSummaryDto;
 import com.team.lifestyle.dto.PageResponseDto;
 import com.team.lifestyle.entity.OrderEntity;
@@ -38,6 +47,7 @@ import com.team.lifestyle.enums.MemberRole;
 import com.team.lifestyle.enums.OrderStatus;
 import com.team.lifestyle.enums.PaymentMethod;
 import com.team.lifestyle.enums.PaymentStatus;
+import com.team.lifestyle.enums.ProductOptionStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
 import com.team.lifestyle.exception.BusinessException;
 import com.team.lifestyle.exception.ErrorCode;
@@ -257,5 +267,118 @@ class OrderServiceTest {
         assertFalse(detail.items().get(0).reviewable());
         assertFalse(detail.cancelable());
         assertNull(detail.payment());
+    }
+
+    // ===== 주문 취소 =====
+
+    private OrderEntity myOrder(OrderStatus status) {
+        return TestEntities.create(OrderEntity.class, "orderId", 14L, "memberId", ME, "orderStatus", status,
+                "totalAmount", 150000L);
+    }
+
+    private ProductOptionEntity option(Long optionId, Long productId, String enabled) {
+        return TestEntities.create(ProductOptionEntity.class, "productOptionId", optionId, "productId", productId,
+                "enabled", enabled);
+    }
+
+    @Test
+    @DisplayName("취소 성공: 주문 상태 → 재고 복구(옵션 번호 순, 같은 옵션 합산) → 품절 해제 → 결제 취소 → 기록")
+    void cancelOrder() {
+        when(orderRepository.findById(14L)).thenReturn(Optional.of(myOrder(OrderStatus.ORDERED)));
+        when(orderRepository.cancelIfStatusIn(eq(14L), eq(List.of(OrderStatus.ORDERED)), eq(OrderStatus.CANCELED), any()))
+                .thenReturn(1);
+        // 옵션 107이 51보다 먼저 들어 있고, 51은 두 줄 (1개 + 2개)
+        when(orderItemRepository.findByOrderIdInOrderByOrderItemIdAsc(List.of(14L))).thenReturn(List.of(
+                item(20L, 14L, 107L, "슬랙스"), item(21L, 14L, 51L, "니트"),
+                TestEntities.create(OrderItemEntity.class, "orderItemId", 22L, "orderId", 14L, "productOptionId", 51L,
+                        "productName", "니트", "optionName", "블랙 / L", "unitPrice", 50000L, "quantity", 2)));
+        // 옵션 107은 삭제된 옵션(enabled = N) → 그 상품은 품절 해제하지 않는다
+        when(productOptionRepository.findAllById(any())).thenReturn(List.of(option(51L, 7L, "Y"), option(107L, 14L, "N")));
+        PaymentEntity payment = TestEntities.create(PaymentEntity.class, "orderId", 14L, "paymentStatus", PaymentStatus.PAID,
+                "paymentMethod", PaymentMethod.CARD, "paymentAmount", 150000L);
+        when(paymentRepository.findByOrderId(14L)).thenReturn(Optional.of(payment));
+        // 마지막에 상세를 다시 조회할 때 쓰는 것들
+        when(productService.findMainImageUrls(any())).thenReturn(Map.of());
+        when(reviewRepository.findByOrderItemIdIn(any())).thenReturn(List.of());
+        when(productRepository.findAllById(any())).thenReturn(List.of());
+        when(orderStatusHistoryRepository.findByOrderIdOrderByChangedAtAscOrderStatusHistoryIdAsc(14L)).thenReturn(List.of());
+
+        orderService.cancel(ME, 14L, new OrderCancelRequest(" change_of_mind ", "   "));
+
+        // 재고: 옵션 번호 순서(51 → 107), 51은 1 + 2 = 3개
+        InOrder stockOrder = inOrder(productOptionRepository);
+        stockOrder.verify(productOptionRepository).restoreStock(51L, 3, ProductOptionStatus.SOLD_OUT, ProductOptionStatus.ON_SALE);
+        stockOrder.verify(productOptionRepository).restoreStock(107L, 1, ProductOptionStatus.SOLD_OUT, ProductOptionStatus.ON_SALE);
+        verify(productRepository).reopenSoldOut(eq(List.of(7L)), eq(ProductSaleStatus.SOLD_OUT), eq(ProductSaleStatus.ON_SALE), any());
+
+        assertEquals(PaymentStatus.CANCELED, payment.getPaymentStatus());
+        assertNotNull(payment.getCancelledAt());
+
+        ArgumentCaptor<OrderStatusHistoryEntity> saved = ArgumentCaptor.forClass(OrderStatusHistoryEntity.class);
+        verify(orderStatusHistoryRepository).save(saved.capture());
+        assertEquals(ME, saved.getValue().getActorId());
+        assertEquals(MemberRole.USER, saved.getValue().getActorRole());
+        assertEquals(OrderStatus.ORDERED, saved.getValue().getBeforeStatus());
+        assertEquals(OrderStatus.CANCELED, saved.getValue().getAfterStatus());
+        assertEquals("CHANGE_OF_MIND", saved.getValue().getCancelReason());
+        assertNull(saved.getValue().getReasonDetail()); // 공백만 보내면 null
+        assertEquals(payment.getCancelledAt(), saved.getValue().getChangedAt());
+    }
+
+    @Test
+    @DisplayName("이미 취소됐거나 동시에 다른 요청이 먼저 취소했으면 409, 재고·결제·기록은 건드리지 않는다")
+    void cancelAlreadyCanceled() {
+        // 처음 읽을 땐 ORDERED였지만, 조건부 UPDATE에서 0줄 → 다시 읽으니 CANCELED (다른 요청이 먼저 취소)
+        when(orderRepository.findById(14L)).thenReturn(
+                Optional.of(myOrder(OrderStatus.ORDERED)), Optional.of(myOrder(OrderStatus.CANCELED)));
+        when(orderRepository.cancelIfStatusIn(any(), any(), any(), any())).thenReturn(0);
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> orderService.cancel(ME, 14L, new OrderCancelRequest("REORDER", null)));
+
+        assertEquals(ErrorCode.ORDER_NOT_CANCELABLE, e.getErrorCode());
+        assertEquals("이미 취소된 주문입니다.", e.getErrors().get(0).message());
+        verify(productOptionRepository, never()).restoreStock(anyLong(), anyInt(), any(), any());
+        verifyNoInteractions(paymentRepository, orderStatusHistoryRepository);
+    }
+
+    @Test
+    @DisplayName("배송 준비가 시작된 주문은 409 (안내 문구가 상태에 맞게)")
+    void cancelPreparing() {
+        when(orderRepository.findById(14L)).thenReturn(Optional.of(myOrder(OrderStatus.PREPARING)));
+        when(orderRepository.cancelIfStatusIn(any(), any(), any(), any())).thenReturn(0);
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> orderService.cancel(ME, 14L, new OrderCancelRequest("ORDER_MISTAKE", null)));
+
+        assertEquals("배송 준비가 시작되어 취소할 수 없습니다.", e.getErrors().get(0).message());
+    }
+
+    @Test
+    @DisplayName("남의 주문이면 403, 상태를 바꾸지 않는다")
+    void cancelOthersOrder() {
+        when(orderRepository.findById(16L)).thenReturn(Optional.of(
+                TestEntities.create(OrderEntity.class, "orderId", 16L, "memberId", 3L, "orderStatus", OrderStatus.ORDERED)));
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> orderService.cancel(ME, 16L, new OrderCancelRequest("CHANGE_OF_MIND", null)));
+
+        assertEquals(ErrorCode.FORBIDDEN, e.getErrorCode());
+        verify(orderRepository, never()).cancelIfStatusIn(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("사유 검사: 없음·모르는 코드·기타인데 내용 없음·500자 초과 → 400, DB는 조회하지 않는다")
+    void cancelValidation() {
+        assertEquals("cancelReason", assertThrows(BusinessException.class,
+                () -> orderService.cancel(ME, 14L, null)).getErrors().get(0).field());
+        assertEquals("cancelReason", assertThrows(BusinessException.class,
+                () -> orderService.cancel(ME, 14L, new OrderCancelRequest("ABC", null))).getErrors().get(0).field());
+        assertEquals("기타 사유를 입력해 주세요.", assertThrows(BusinessException.class,
+                () -> orderService.cancel(ME, 14L, new OrderCancelRequest("OTHER", "  "))).getErrors().get(0).message());
+        assertEquals("reasonDetail", assertThrows(BusinessException.class,
+                () -> orderService.cancel(ME, 14L, new OrderCancelRequest("OTHER", "가".repeat(501)))).getErrors().get(0).field());
+
+        verifyNoInteractions(orderRepository);
     }
 }

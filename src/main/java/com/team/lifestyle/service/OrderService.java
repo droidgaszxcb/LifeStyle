@@ -1,9 +1,12 @@
 package com.team.lifestyle.service;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -13,6 +16,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.team.lifestyle.dto.OrderCancelRequest;
 import com.team.lifestyle.dto.OrderDetailDto;
 import com.team.lifestyle.dto.OrderItemDto;
 import com.team.lifestyle.dto.OrderSummaryDto;
@@ -23,7 +27,10 @@ import com.team.lifestyle.entity.OrderStatusHistoryEntity;
 import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.entity.ProductOptionEntity;
 import com.team.lifestyle.entity.ReviewEntity;
+import com.team.lifestyle.enums.MemberCancelReason;
+import com.team.lifestyle.enums.MemberRole;
 import com.team.lifestyle.enums.OrderStatus;
+import com.team.lifestyle.enums.ProductOptionStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
 import com.team.lifestyle.exception.BusinessException;
 import com.team.lifestyle.exception.ErrorCode;
@@ -37,12 +44,15 @@ import com.team.lifestyle.repository.ReviewRepository;
 
 import lombok.RequiredArgsConstructor;
 
-// 주문 조회: 주문 내역(F-MYP-03), 주문 상세(F-ORD-04, F-MYP-04)
+// 주문: 주문 내역(F-MYP-03), 주문 상세(F-ORD-04, F-MYP-04), 주문 취소(F-ORD-05)
 // memberId는 항상 로그인 세션에서 받는다 (URL에 회원 번호를 넣지 않음)
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class OrderService {
+
+    // tblOrderStatusHistory.reasonDetail VARCHAR(500)
+    private static final int MAX_REASON_DETAIL = 500;
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -81,11 +91,7 @@ public class OrderService {
 
     // 주문 상세. 없으면 404, 남의 주문이면 403
     public OrderDetailDto getOrder(Long memberId, Long orderId) {
-        OrderEntity order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND));
-        if (!order.getMemberId().equals(memberId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
+        OrderEntity order = findMine(memberId, orderId);
 
         // 1) 주문 상품 + 사진·상품 링크 (주문 내역과 같은 코드)
         List<OrderItemEntity> items = orderItemRepository.findByOrderIdInOrderByOrderItemIdAsc(List.of(orderId));
@@ -133,6 +139,110 @@ public class OrderService {
                 toCancel(order, histories),
                 histories.stream().map(h -> new OrderDetailDto.History(
                         h.getBeforeStatus(), h.getAfterStatus(), h.getActorRole(), h.getChangedAt())).toList());
+    }
+
+    // 주문 취소 (F-ORD-05). 주문 완료(ORDERED)만, 주문 전체 취소
+    // 주문 상태·재고·결제·기록을 한 트랜잭션으로: 중간에 하나라도 실패하면 전부 취소 전으로 되돌아간다
+    @Transactional
+    public OrderDetailDto cancel(Long memberId, Long orderId, OrderCancelRequest request) {
+        // 1) 입력 검사 (DB 조회 전에)
+        MemberCancelReason reason = parseCancelReason(request);
+        String detail = cancelDetail(request, reason);
+
+        // 2) 내 주문인지 (없으면 404, 남의 주문이면 403)
+        OrderEntity order = findMine(memberId, orderId);
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+
+        // 3) "지금 ORDERED일 때만" CANCELED로. 0줄이면 이미 취소됐거나 배송 준비가 시작된 것
+        //    동시에 두 번 눌러도 여기서 한 요청만 1줄을 얻어서, 재고가 두 번 복구되지 않는다
+        int changed = orderRepository.cancelIfStatusIn(orderId, List.of(OrderStatus.ORDERED), OrderStatus.CANCELED, now);
+        if (changed == 0) {
+            // 그 사이에 상태가 바뀌었을 수 있으니 DB에서 다시 읽어서 안내한다
+            OrderStatus current = orderRepository.findById(orderId)
+                    .map(OrderEntity::getOrderStatus).orElse(order.getOrderStatus());
+            throw new BusinessException(ErrorCode.ORDER_NOT_CANCELABLE, "orderStatus", notCancelableMessage(current));
+        }
+
+        // 4) 재고 복구 + 품절 해제
+        restoreStock(orderId, now);
+
+        // 5) 결제 취소 (엔티티 값만 바꾸면 트랜잭션이 끝날 때 UPDATE가 나간다)
+        paymentRepository.findByOrderId(orderId).ifPresent(payment -> payment.cancel(now));
+
+        // 6) 상태 기록 한 줄: 누가(회원 본인), 무엇에서 무엇으로, 왜
+        orderStatusHistoryRepository.save(OrderStatusHistoryEntity.of(orderId, memberId, MemberRole.USER,
+                OrderStatus.ORDERED, OrderStatus.CANCELED, reason.name(), detail, now));
+
+        // 7) 취소된 상세를 돌려준다 (화면이 다시 조회하지 않아도 되게)
+        return getOrder(memberId, orderId);
+    }
+
+    // 주문 상품 수량만큼 옵션 재고를 되돌리고, 품절이던 옵션·상품을 판매중으로
+    private void restoreStock(Long orderId, LocalDateTime now) {
+        List<OrderItemEntity> items = orderItemRepository.findByOrderIdInOrderByOrderItemIdAsc(List.of(orderId));
+        // 같은 옵션이 여러 줄이면 합친다. TreeMap = 옵션 번호 순서로 처리
+        //   → 여러 주문이 동시에 같은 옵션들을 건드려도 항상 같은 순서로 잠가서 서로 기다리다 멈추는 일(데드락)을 줄인다
+        Map<Long, Integer> quantityByOption = items.stream().collect(Collectors.groupingBy(
+                OrderItemEntity::getProductOptionId, TreeMap::new, Collectors.summingInt(OrderItemEntity::getQuantity)));
+        quantityByOption.forEach((optionId, quantity) -> productOptionRepository.restoreStock(
+                optionId, quantity, ProductOptionStatus.SOLD_OUT, ProductOptionStatus.ON_SALE));
+
+        // 사용 중인 옵션(enabled = 'Y')의 상품만 품절 해제 (삭제된 옵션 재고로 상품을 다시 열지 않는다)
+        List<Long> productIds = productOptionRepository.findAllById(quantityByOption.keySet()).stream()
+                .filter(option -> "Y".equals(option.getEnabled()))
+                .map(ProductOptionEntity::getProductId).distinct().toList();
+        if (!productIds.isEmpty()) {
+            productRepository.reopenSoldOut(productIds, ProductSaleStatus.SOLD_OUT, ProductSaleStatus.ON_SALE, now);
+        }
+    }
+
+    // 취소 사유 코드 검사. 없거나 목록에 없는 값이면 400
+    private MemberCancelReason parseCancelReason(OrderCancelRequest request) {
+        String code = request == null ? null : request.cancelReason();
+        if (code == null || code.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "cancelReason", "취소 사유를 골라 주세요.");
+        }
+        try {
+            return MemberCancelReason.valueOf(code.strip().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "cancelReason",
+                    "CHANGE_OF_MIND, ORDER_MISTAKE, REORDER, OTHER 중 하나여야 합니다.");
+        }
+    }
+
+    // 직접 입력한 사유: 기타(OTHER)면 필수, 최대 500자(DB 컬럼 크기). 비어 있으면 null로 저장
+    private String cancelDetail(OrderCancelRequest request, MemberCancelReason reason) {
+        String detail = request.reasonDetail() == null ? null : request.reasonDetail().strip();
+        if (detail != null && detail.isEmpty()) {
+            detail = null;
+        }
+        if (reason == MemberCancelReason.OTHER && detail == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "reasonDetail", "기타 사유를 입력해 주세요.");
+        }
+        if (detail != null && detail.length() > MAX_REASON_DETAIL) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "reasonDetail",
+                    "취소 사유는 " + MAX_REASON_DETAIL + "자까지 입력할 수 있습니다.");
+        }
+        return detail;
+    }
+
+    private String notCancelableMessage(OrderStatus current) {
+        return switch (current) {
+            case CANCELED -> "이미 취소된 주문입니다.";
+            case PREPARING, SHIPPING -> "배송 준비가 시작되어 취소할 수 없습니다.";
+            case DELIVERED -> "배송이 완료된 주문은 취소할 수 없습니다.";
+            case ORDERED -> "주문 상태가 바뀌어 취소하지 못했습니다. 다시 시도해 주세요.";
+        };
+    }
+
+    // 주문을 찾고 내 주문인지 확인. 없으면 404, 남의 주문이면 403
+    private OrderEntity findMine(Long memberId, Long orderId) {
+        OrderEntity order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND));
+        if (!order.getMemberId().equals(memberId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        return order;
     }
 
     // 취소된 주문이면 마지막 "→ CANCELED" 기록에서 누가·왜 취소했는지 꺼낸다

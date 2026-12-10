@@ -4,7 +4,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,9 +18,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.http.MediaType;
 
 import com.team.lifestyle.config.SecurityConfig;
 import com.team.lifestyle.dto.CustomOAuth2User;
+import com.team.lifestyle.dto.OrderCancelRequest;
 import com.team.lifestyle.dto.OAuth2MemberDto;
 import com.team.lifestyle.enums.MemberRole;
 import com.team.lifestyle.enums.MemberStatus;
@@ -101,5 +105,22 @@ class OrderControllerTest {
         mockMvc.perform(get("/api/orders/16").with(oauth2Login().oauth2User(member(2L))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    @DisplayName("주문 취소: CSRF 토큰이 있어야 하고, 세션 회원·주문 번호·본문을 넘긴다")
+    void cancel() throws Exception {
+        String body = "{\"cancelReason\":\"OTHER\",\"reasonDetail\":\"배송이 너무 늦어요\"}";
+
+        mockMvc.perform(post("/api/orders/14/cancel").contentType(MediaType.APPLICATION_JSON).content(body)
+                .with(oauth2Login().oauth2User(member(2L))))
+                .andExpect(status().isForbidden()); // CSRF 없음
+        mockMvc.perform(post("/api/orders/14/cancel").contentType(MediaType.APPLICATION_JSON).content(body).with(csrf()))
+                .andExpect(status().isUnauthorized()); // 비로그인
+        mockMvc.perform(post("/api/orders/14/cancel").contentType(MediaType.APPLICATION_JSON).content(body)
+                .with(oauth2Login().oauth2User(member(2L))).with(csrf()))
+                .andExpect(status().isOk());
+
+        verify(orderService).cancel(2L, 14L, new OrderCancelRequest("OTHER", "배송이 너무 늦어요"));
     }
 }
