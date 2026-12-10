@@ -81,7 +81,7 @@ class FilterServiceTest {
                 result.materials().stream().map(FilterOptionsDto.MaterialOption::materialName).toList());
         assertEquals(List.of("소프트룸", "스틸하우스", "우드앤코"),
                 result.brands().stream().map(FilterOptionsDto.BrandOption::brandName).toList());
-        assertEquals(12, result.colors().size());
+        assertEquals(18, result.colors().size());
     }
 
     @Test

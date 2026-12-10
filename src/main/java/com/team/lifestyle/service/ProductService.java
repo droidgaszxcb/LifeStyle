@@ -20,6 +20,7 @@ import com.team.lifestyle.dto.RatingSummaryDto;
 import com.team.lifestyle.entity.CategoryEntity;
 import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.entity.ProductImageEntity;
+import com.team.lifestyle.enums.ProductColor;
 import com.team.lifestyle.enums.ProductImageType;
 import com.team.lifestyle.enums.ProductSaleStatus;
 import com.team.lifestyle.exception.BusinessException;
@@ -81,6 +82,9 @@ public class ProductService {
     private void validate(ProductSearchCondition condition) {
         condition.setKeyword(trimToNull(condition.getKeyword()));
         condition.setColor(trimToNull(condition.getColor()));
+        if (condition.getColor() != null && !ProductColor.isValid(condition.getColor())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "color", "정해진 색상이 아닙니다.");
+        }
 
         checkRange("minPrice", "maxPrice", condition.getMinPrice(), condition.getMaxPrice());
         checkRange("minWidth", "maxWidth", toLong(condition.getMinWidth()), toLong(condition.getMaxWidth()));

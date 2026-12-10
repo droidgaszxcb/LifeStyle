@@ -179,6 +179,8 @@ public class ProductQueryRepository {
         return builder;
     }
 
+    // 색상 이름에 기본색이 들어간 색상이 하나라도 있는 상품 (예: 블루 → 라이트 블루, 블루 스트라이프)
+    // color는 ProductService가 정해진 기본색(ProductColor)인지 미리 확인한다
     private BooleanExpression hasColor(String color) {
         if (color == null) {
             return null;
@@ -186,7 +188,7 @@ public class ProductQueryRepository {
         return JPAExpressions.selectOne()
                 .from(productColorEntity)
                 .where(productColorEntity.productId.eq(productEntity.productId),
-                        productColorEntity.colorName.eq(color))
+                        productColorEntity.colorName.contains(color))
                 .exists();
     }
 

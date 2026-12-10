@@ -83,6 +83,18 @@ class ProductServiceTest {
     }
 
     @Test
+    @DisplayName("기본색 목록에 없는 색상(자세한 이름 포함)이면 INVALID_INPUT이다")
+    void rejectsUnknownColor() {
+        ProductSearchCondition condition = new ProductSearchCondition();
+        condition.setColor("라이트 블루");
+
+        BusinessException e = assertThrows(BusinessException.class, () -> productService.getProducts(condition));
+
+        assertEquals("color", e.getErrors().get(0).field());
+        verifyNoInteractions(productQueryRepository);
+    }
+
+    @Test
     @DisplayName("카테고리를 고르면 그 카테고리 + 바로 아래 하위 카테고리 번호를 쓴다")
     void findCategoryIdsIncludesChildren() {
         when(categoryRepository.findByParentCategoryId(1L)).thenReturn(List.of(
