@@ -70,7 +70,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,
                     "/api/categories",
                     "/api/products",
-                    "/api/products/**"
+                    "/api/products/**",
+                    "/api/filters"
                 ).permitAll()
                 // 나머지 요청
                 .anyRequest().hasAnyRole("USER", "ADMIN")

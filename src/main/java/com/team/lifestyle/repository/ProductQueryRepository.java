@@ -208,6 +208,18 @@ public class ProductQueryRepository {
         return builder;
     }
 
+    // 목록에 보이는 상품이 하나라도 있는 브랜드 번호 (필터 선택지용). categoryIds가 null이면 전체
+    public List<Long> findBrandIdsWithProducts(List<Long> categoryIds, List<ProductSaleStatus> saleStatuses) {
+        return factory
+                .select(productEntity.brand.brandId)
+                .distinct()
+                .from(productEntity)
+                .where(productEntity.saleStatus.in(saleStatuses),
+                        productEntity.brand.isNotNull(),
+                        categoryIn(categoryIds))
+                .fetch();
+    }
+
     // 여러 상품의 평균 평점·리뷰 수를 한 번에 조회 (리뷰가 없는 상품은 결과에 없음)
     public Map<Long, RatingSummaryDto> findRatingSummaries(List<Long> productIds) {
         Map<Long, RatingSummaryDto> summaries = new HashMap<>();

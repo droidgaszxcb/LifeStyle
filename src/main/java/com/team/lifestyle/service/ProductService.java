@@ -34,7 +34,7 @@ import lombok.RequiredArgsConstructor;
 public class ProductService {
 
     // 목록에 보여 줄 판매 상태 (판매 중지·삭제 상품은 숨김)
-    private static final List<ProductSaleStatus> VISIBLE_STATUSES =
+    public static final List<ProductSaleStatus> VISIBLE_STATUSES =
             List.of(ProductSaleStatus.ON_SALE, ProductSaleStatus.SOLD_OUT);
 
     private final ProductQueryRepository productQueryRepository;
@@ -91,8 +91,8 @@ public class ProductService {
         }
     }
 
-    // 선택한 카테고리 + 바로 아래 하위 카테고리 번호 (카테고리 조건이 없으면 null)
-    private List<Long> findCategoryIds(Long categoryId) {
+    // 선택한 카테고리 + 바로 아래 하위 카테고리 번호 (카테고리 조건이 없으면 null). 필터 선택지에서도 사용
+    public List<Long> findCategoryIds(Long categoryId) {
         if (categoryId == null) {
             return null;
         }
