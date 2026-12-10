@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -55,16 +56,25 @@ public class ProductService {
 
         Page<ProductEntity> result = productQueryRepository.search(condition, categoryIds, VISIBLE_STATUSES, pageRequest);
 
-        List<Long> productIds = result.getContent().stream()
+        return PageResponseDto.from(result, cardMapper(result.getContent()));
+    }
+
+    // 상품 Entity 목록 → 상품 카드 목록 (메인 페이지 등 페이지 없는 목록용)
+    public List<ProductListDto> toCards(List<ProductEntity> products) {
+        return products.stream().map(cardMapper(products)).toList();
+    }
+
+    // 상품들의 대표 이미지·평점을 한 번에 조회해 두고, 상품 하나를 카드로 바꾸는 함수를 돌려준다
+    private Function<ProductEntity, ProductListDto> cardMapper(List<ProductEntity> products) {
+        List<Long> productIds = products.stream()
                 .map(ProductEntity::getProductId)
                 .toList();
         Map<Long, String> mainImageUrls = findMainImageUrls(productIds);
         Map<Long, RatingSummaryDto> ratings = productQueryRepository.findRatingSummaries(productIds);
 
-        return PageResponseDto.from(result,
-                product -> ProductListDto.from(product,
-                        mainImageUrls.get(product.getProductId()),
-                        ratings.getOrDefault(product.getProductId(), RatingSummaryDto.EMPTY)));
+        return product -> ProductListDto.from(product,
+                mainImageUrls.get(product.getProductId()),
+                ratings.getOrDefault(product.getProductId(), RatingSummaryDto.EMPTY));
     }
 
     // 입력값 정리와 범위 확인

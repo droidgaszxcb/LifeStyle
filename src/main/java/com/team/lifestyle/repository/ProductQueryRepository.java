@@ -39,6 +39,7 @@ import com.team.lifestyle.entity.QCategoryEntity;
 import com.team.lifestyle.entity.QOrderEntity;
 import com.team.lifestyle.entity.QOrderItemEntity;
 import com.team.lifestyle.entity.QReviewEntity;
+import com.team.lifestyle.entity.QWishlistEntity;
 import com.team.lifestyle.enums.OrderStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
 
@@ -85,6 +86,40 @@ public class ProductQueryRepository {
                 .fetchOne();
 
         return new PageImpl<>(content, pageable, total == null ? 0 : total);
+    }
+
+    // 메인 페이지 신상품: 최근 등록순으로 limit개
+    public List<ProductEntity> findNewProducts(List<ProductSaleStatus> saleStatuses, int limit) {
+        return factory
+                .selectFrom(productEntity)
+                .leftJoin(productEntity.brand, brandEntity).fetchJoin()
+                .where(productEntity.saleStatus.in(saleStatuses))
+                .orderBy(productEntity.createdAt.desc(), productEntity.productId.desc())
+                .limit(limit)
+                .fetch();
+    }
+
+    // 메인 페이지 인기 상품: 찜 많은 순 → 평균 평점 높은 순 → 리뷰 많은 순 → 최신 번호 순으로 limit개
+    // 찜 수·평점은 컬럼이 없어서 서브쿼리로 그때그때 센다 (명세 F-PRD-01)
+    public List<ProductEntity> findPopularProducts(List<ProductSaleStatus> saleStatuses, int limit) {
+        QWishlistEntity wish = new QWishlistEntity("popularWish");
+        JPQLQuery<Long> wishCount = JPAExpressions
+                .select(wish.count())
+                .from(wish)
+                .where(wish.productId.eq(productEntity.productId));
+
+        OrderSpecifier<?>[] rating = ratingOrder();
+        OrderSpecifier<?>[] order = new OrderSpecifier<?>[rating.length + 1];
+        order[0] = new OrderSpecifier<>(Order.DESC, wishCount);
+        System.arraycopy(rating, 0, order, 1, rating.length);
+
+        return factory
+                .selectFrom(productEntity)
+                .leftJoin(productEntity.brand, brandEntity).fetchJoin()
+                .where(productEntity.saleStatus.in(saleStatuses))
+                .orderBy(order)
+                .limit(limit)
+                .fetch();
     }
 
     // ---- 조건 메서드: 값이 없으면 null을 돌려주고, BooleanBuilder는 null 조건을 무시한다 ----
