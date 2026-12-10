@@ -133,8 +133,8 @@ public class ProductService {
         return ids;
     }
 
-    // 이번 페이지 상품들의 대표 이미지를 한 번에 조회해서 상품 번호 → 이미지 주소로 정리
-    private Map<Long, String> findMainImageUrls(List<Long> productIds) {
+    // 상품들의 대표 이미지를 한 번에 조회해서 상품 번호 → 이미지 주소로 정리 (장바구니에서도 사용)
+    public Map<Long, String> findMainImageUrls(List<Long> productIds) {
         Map<Long, String> urls = new HashMap<>();
         if (productIds.isEmpty()) {
             return urls;
