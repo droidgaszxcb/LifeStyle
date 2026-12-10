@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,17 +24,30 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
+import com.team.lifestyle.dto.OrderDetailDto;
 import com.team.lifestyle.dto.OrderSummaryDto;
 import com.team.lifestyle.dto.PageResponseDto;
 import com.team.lifestyle.entity.OrderEntity;
 import com.team.lifestyle.entity.OrderItemEntity;
+import com.team.lifestyle.entity.OrderStatusHistoryEntity;
+import com.team.lifestyle.entity.PaymentEntity;
+import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.entity.ProductOptionEntity;
+import com.team.lifestyle.entity.ReviewEntity;
+import com.team.lifestyle.enums.MemberRole;
 import com.team.lifestyle.enums.OrderStatus;
+import com.team.lifestyle.enums.PaymentMethod;
+import com.team.lifestyle.enums.PaymentStatus;
+import com.team.lifestyle.enums.ProductSaleStatus;
 import com.team.lifestyle.exception.BusinessException;
 import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.repository.OrderItemRepository;
 import com.team.lifestyle.repository.OrderRepository;
+import com.team.lifestyle.repository.OrderStatusHistoryRepository;
+import com.team.lifestyle.repository.PaymentRepository;
 import com.team.lifestyle.repository.ProductOptionRepository;
+import com.team.lifestyle.repository.ProductRepository;
+import com.team.lifestyle.repository.ReviewRepository;
 import com.team.lifestyle.support.TestEntities;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,6 +60,10 @@ class OrderServiceTest {
     @Mock private OrderItemRepository orderItemRepository;
     @Mock private ProductOptionRepository productOptionRepository;
     @Mock private ProductService productService;
+    @Mock private ProductRepository productRepository;
+    @Mock private PaymentRepository paymentRepository;
+    @Mock private OrderStatusHistoryRepository orderStatusHistoryRepository;
+    @Mock private ReviewRepository reviewRepository;
 
     @InjectMocks
     private OrderService orderService;
@@ -125,5 +143,119 @@ class OrderServiceTest {
         assertEquals("단종된 셔츠", order.items().get(0).productName());
         assertEquals(50000L, order.items().get(0).unitPrice());
         assertNull(order.items().get(0).productId());
+    }
+
+    // ===== 주문 상세 =====
+
+    private OrderStatusHistoryEntity history(OrderStatus before, OrderStatus after, MemberRole role, int day,
+            String reason, String detail) {
+        return TestEntities.create(OrderStatusHistoryEntity.class, "orderId", 2L, "beforeStatus", before,
+                "afterStatus", after, "actorRole", role, "changedAt", LocalDateTime.of(2026, 11, day, 10, 0),
+                "cancelReason", reason, "reasonDetail", detail);
+    }
+
+    private ProductOptionEntity option(Long optionId, Long productId) {
+        return TestEntities.create(ProductOptionEntity.class, "productOptionId", optionId, "productId", productId);
+    }
+
+    private ProductEntity product(Long productId, ProductSaleStatus status) {
+        return TestEntities.create(ProductEntity.class, "productId", productId, "saleStatus", status);
+    }
+
+    @Test
+    @DisplayName("없는 주문이면 404")
+    void detailNotFound() {
+        when(orderRepository.findById(99L)).thenReturn(Optional.empty());
+
+        BusinessException e = assertThrows(BusinessException.class, () -> orderService.getOrder(ME, 99L));
+
+        assertEquals(ErrorCode.ORDER_NOT_FOUND, e.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("남의 주문이면 403이고 상품·결제는 조회하지 않는다")
+    void detailOfOthersOrder() {
+        OrderEntity others = TestEntities.create(OrderEntity.class, "orderId", 16L, "memberId", 3L,
+                "orderStatus", OrderStatus.CANCELED);
+        when(orderRepository.findById(16L)).thenReturn(Optional.of(others));
+
+        BusinessException e = assertThrows(BusinessException.class, () -> orderService.getOrder(ME, 16L));
+
+        assertEquals(ErrorCode.FORBIDDEN, e.getErrorCode());
+        verifyNoInteractions(orderItemRepository, paymentRepository, orderStatusHistoryRepository);
+    }
+
+    @Test
+    @DisplayName("배송 완료: 리뷰 없으면 리뷰 쓰기, 있으면 리뷰 수정, 삭제된 상품은 둘 다 아님 + 결제·배송지·기록")
+    void detailDelivered() {
+        OrderEntity order = TestEntities.create(OrderEntity.class, "orderId", 2L, "memberId", ME,
+                "orderStatus", OrderStatus.DELIVERED, "totalAmount", 150000L,
+                "recipientName", "김민준", "recipientPhone", "010-1234-5678", "postalCode", "04524",
+                "address", "서울 중구 세종대로 110", "detailAddress", "101호", "deliveryRequest", "문 앞에 놓아 주세요");
+        when(orderRepository.findById(2L)).thenReturn(Optional.of(order));
+        when(orderItemRepository.findByOrderIdInOrderByOrderItemIdAsc(List.of(2L))).thenReturn(List.of(
+                item(3L, 2L, 51L, "셔츠"), item(4L, 2L, 107L, "슬랙스"), item(5L, 2L, 200L, "단종 니트")));
+        when(productOptionRepository.findAllById(List.of(51L, 107L, 200L)))
+                .thenReturn(List.of(option(51L, 7L), option(107L, 14L), option(200L, 30L)));
+        when(productService.findMainImageUrls(List.of(7L, 14L, 30L))).thenReturn(Map.of());
+        when(reviewRepository.findByOrderItemIdIn(List.of(3L, 4L, 5L))).thenReturn(List.of(
+                TestEntities.create(ReviewEntity.class, "reviewId", 77L, "orderItemId", 4L, "rating", 4)));
+        when(productRepository.findAllById(List.of(7L, 14L, 30L))).thenReturn(List.of(
+                product(7L, ProductSaleStatus.ON_SALE), product(14L, ProductSaleStatus.ON_SALE),
+                product(30L, ProductSaleStatus.DELETED)));
+        when(paymentRepository.findByOrderId(2L)).thenReturn(Optional.of(TestEntities.create(PaymentEntity.class,
+                "orderId", 2L, "paymentAmount", 150000L, "paymentStatus", PaymentStatus.PAID,
+                "paymentMethod", PaymentMethod.KAKAO_PAY)));
+        when(orderStatusHistoryRepository.findByOrderIdOrderByChangedAtAscOrderStatusHistoryIdAsc(2L)).thenReturn(List.of(
+                history(null, OrderStatus.ORDERED, MemberRole.USER, 19, null, null),
+                history(OrderStatus.ORDERED, OrderStatus.DELIVERED, MemberRole.ADMIN, 25, null, null)));
+
+        OrderDetailDto detail = orderService.getOrder(ME, 2L);
+
+        // 셔츠: 리뷰 없음 → 쓰기 가능
+        assertTrue(detail.items().get(0).reviewable());
+        assertNull(detail.items().get(0).reviewId());
+        // 슬랙스: 이미 리뷰 → 수정 (별점 4)
+        assertFalse(detail.items().get(1).reviewable());
+        assertEquals(77L, detail.items().get(1).reviewId());
+        assertEquals(4, detail.items().get(1).reviewRating());
+        // 삭제된 상품: 리뷰 쓰기 불가
+        assertFalse(detail.items().get(2).reviewable());
+
+        assertFalse(detail.cancelable());
+        assertEquals("문 앞에 놓아 주세요", detail.shipping().deliveryRequest());
+        assertEquals(PaymentMethod.KAKAO_PAY, detail.payment().paymentMethod());
+        assertEquals(2, detail.histories().size());
+        assertNull(detail.histories().get(0).beforeStatus());
+        assertNull(detail.cancel());
+    }
+
+    @Test
+    @DisplayName("취소된 주문: 마지막 취소 기록에서 누가·왜 취소했는지, 리뷰는 못 쓴다")
+    void detailCanceled() {
+        OrderEntity order = TestEntities.create(OrderEntity.class, "orderId", 2L, "memberId", ME,
+                "orderStatus", OrderStatus.CANCELED, "cancelledAt", LocalDateTime.of(2026, 11, 21, 10, 0));
+        when(orderRepository.findById(2L)).thenReturn(Optional.of(order));
+        when(orderItemRepository.findByOrderIdInOrderByOrderItemIdAsc(List.of(2L)))
+                .thenReturn(List.of(item(3L, 2L, 51L, "셔츠")));
+        when(productOptionRepository.findAllById(List.of(51L))).thenReturn(List.of(option(51L, 7L)));
+        when(productService.findMainImageUrls(List.of(7L))).thenReturn(Map.of());
+        when(reviewRepository.findByOrderItemIdIn(List.of(3L))).thenReturn(List.of());
+        when(productRepository.findAllById(List.of(7L))).thenReturn(List.of(product(7L, ProductSaleStatus.ON_SALE)));
+        when(paymentRepository.findByOrderId(2L)).thenReturn(Optional.empty());
+        when(orderStatusHistoryRepository.findByOrderIdOrderByChangedAtAscOrderStatusHistoryIdAsc(2L)).thenReturn(List.of(
+                history(null, OrderStatus.ORDERED, MemberRole.USER, 19, null, null),
+                history(OrderStatus.ORDERED, OrderStatus.PREPARING, MemberRole.ADMIN, 20, null, null),
+                history(OrderStatus.PREPARING, OrderStatus.CANCELED, MemberRole.ADMIN, 21, "OUT_OF_STOCK", "입고 지연")));
+
+        OrderDetailDto detail = orderService.getOrder(ME, 2L);
+
+        assertEquals(MemberRole.ADMIN, detail.cancel().canceledBy());
+        assertEquals("OUT_OF_STOCK", detail.cancel().cancelReason());
+        assertEquals("입고 지연", detail.cancel().reasonDetail());
+        assertEquals(LocalDateTime.of(2026, 11, 21, 10, 0), detail.cancel().cancelledAt());
+        assertFalse(detail.items().get(0).reviewable());
+        assertFalse(detail.cancelable());
+        assertNull(detail.payment());
     }
 }

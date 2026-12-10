@@ -30,7 +30,8 @@ public enum ErrorCode {
 	CART_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "장바구니 항목을 찾을 수 없습니다."),
 	NOT_PURCHASABLE(HttpStatus.CONFLICT, "구매할 수 없는 상품입니다."),
 	ADDRESS_NOT_FOUND(HttpStatus.NOT_FOUND, "배송지를 찾을 수 없습니다."),
-	ADDRESS_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "배송지는 최대 10개까지 저장할 수 있습니다.");
+	ADDRESS_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "배송지는 최대 10개까지 저장할 수 있습니다."),
+	ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "주문을 찾을 수 없습니다.");
 
 	private final HttpStatus status;
 	private final String message;

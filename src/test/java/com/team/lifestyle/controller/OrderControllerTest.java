@@ -1,6 +1,7 @@
 package com.team.lifestyle.controller;
 
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -23,6 +24,8 @@ import com.team.lifestyle.enums.MemberRole;
 import com.team.lifestyle.enums.MemberStatus;
 import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
+import com.team.lifestyle.exception.BusinessException;
+import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.service.OrderService;
 
 // Controller + 실제 보안 설정만 띄워서 로그인·권한·파라미터 전달을 확인한다 (DB 없음)
@@ -77,5 +80,26 @@ class OrderControllerTest {
 
         verify(orderService).getOrders(2L, "DELIVERED", 1, 10);
         verify(orderService).getOrders(3L, null, 2, 5);
+    }
+
+    @Test
+    @DisplayName("주문 상세: 세션 회원 번호와 주소의 주문 번호를 넘긴다, 비로그인은 401")
+    void orderDetail() throws Exception {
+        mockMvc.perform(get("/api/orders/14").with(oauth2Login().oauth2User(member(2L))))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/orders/14"))
+                .andExpect(status().isUnauthorized());
+
+        verify(orderService).getOrder(2L, 14L);
+    }
+
+    @Test
+    @DisplayName("남의 주문이면 서비스의 403이 오류 응답으로 나간다")
+    void orderDetailOfOthers() throws Exception {
+        when(orderService.getOrder(2L, 16L)).thenThrow(new BusinessException(ErrorCode.FORBIDDEN));
+
+        mockMvc.perform(get("/api/orders/16").with(oauth2Login().oauth2User(member(2L))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 }

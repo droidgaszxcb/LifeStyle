@@ -2,11 +2,13 @@ package com.team.lifestyle.controller;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.team.lifestyle.dto.CustomOAuth2User;
+import com.team.lifestyle.dto.OrderDetailDto;
 import com.team.lifestyle.dto.OrderSummaryDto;
 import com.team.lifestyle.dto.PageResponseDto;
 import com.team.lifestyle.service.OrderService;
@@ -35,5 +37,15 @@ public class OrderController {
             @RequestParam(name = "size", defaultValue = "10") int size,
             @Parameter(hidden = true) @AuthenticationPrincipal CustomOAuth2User user) {
         return orderService.getOrders(user.getMemberId(), status, page, size);
+    }
+
+    @Operation(summary = "주문 상세",
+            description = "주문 결과 화면과 마이페이지 주문 상세가 같이 쓴다. 상품(주문 당시 이름·옵션·단가)·배송지·요청사항·결제 수단·상태 기록. "
+                    + "배송 완료 상품은 reviewable(리뷰 쓰기) 또는 reviewId(리뷰 수정). 취소된 주문은 cancel에 사유. "
+                    + "남의 주문 403, 없는 주문 404")
+    @GetMapping("/{orderId}")
+    public OrderDetailDto getOrder(@PathVariable("orderId") Long orderId,
+            @Parameter(hidden = true) @AuthenticationPrincipal CustomOAuth2User user) {
+        return orderService.getOrder(user.getMemberId(), orderId);
     }
 }
