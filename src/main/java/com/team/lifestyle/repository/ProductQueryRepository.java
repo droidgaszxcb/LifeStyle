@@ -26,6 +26,7 @@ import com.querydsl.core.Tuple;
 import com.querydsl.core.types.Order;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.CaseBuilder;
 import com.querydsl.core.types.dsl.NumberPath;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.JPQLQuery;
@@ -71,7 +72,7 @@ public class ProductQueryRepository {
                 .selectFrom(productEntity)
                 .leftJoin(productEntity.brand, brandEntity).fetchJoin()
                 .where(where)
-                .orderBy(orderBy(condition.getSort()))
+                .orderBy(orderBy(condition))
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .fetch();
@@ -240,6 +241,41 @@ public class ProductQueryRepository {
                     RatingSummaryDto.of(row.get(reviewEntity.rating.avg()), row.get(reviewEntity.count())));
         }
         return summaries;
+    }
+
+    // 키워드가 있으면 "카테고리 이름이 키워드와 같은 상품"을 먼저, 그다음 고른 정렬 (명세 F-PRD-03~06)
+    private OrderSpecifier<?>[] orderBy(ProductSearchCondition condition) {
+        OrderSpecifier<?>[] sortOrder = orderBy(condition.getSort());
+        if (condition.getKeyword() == null) {
+            return sortOrder;
+        }
+
+        OrderSpecifier<?>[] result = new OrderSpecifier<?>[sortOrder.length + 1];
+        result[0] = categoryMatchFirst(condition.getKeyword());
+        System.arraycopy(sortOrder, 0, result, 1, sortOrder.length);
+        return result;
+    }
+
+    // 상품의 카테고리(또는 그 상위 카테고리) 이름이 키워드와 같으면 0, 아니면 1 → 오름차순이면 일치한 상품이 먼저
+    // 예: "셔츠" 검색 → 셔츠 카테고리 상품이 먼저, 이름에만 "셔츠"가 들어간 티셔츠·데님 셔츠 등은 그 뒤
+    private OrderSpecifier<Integer> categoryMatchFirst(String keyword) {
+        QCategoryEntity matched = new QCategoryEntity("matchedCategory");
+        QCategoryEntity matchedParent = new QCategoryEntity("matchedParentCategory");
+        String lowerKeyword = keyword.toLowerCase();
+
+        BooleanExpression categoryMatches = productEntity.categoryId.in(
+                JPAExpressions.select(matched.categoryId)
+                        .from(matched)
+                        .where(matched.categoryName.lower().eq(lowerKeyword)
+                                .or(matched.parentCategoryId.in(
+                                        JPAExpressions.select(matchedParent.categoryId)
+                                                .from(matchedParent)
+                                                .where(matchedParent.categoryName.lower().eq(lowerKeyword))))));
+
+        return new CaseBuilder()
+                .when(categoryMatches).then(0)
+                .otherwise(1)
+                .asc();
     }
 
     // 정렬: 모르는 값은 최신순. 값이 같으면 번호 내림차순으로 순서 고정
