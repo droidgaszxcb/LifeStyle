@@ -6,6 +6,7 @@ import static com.team.lifestyle.entity.QOrderItemEntity.orderItemEntity;
 import static com.team.lifestyle.entity.QReviewEntity.reviewEntity;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -60,6 +61,19 @@ public class ReviewQueryRepository {
                 .fetchOne();
 
         return new PageImpl<>(content, pageable, total == null ? 0 : total);
+    }
+
+    // 리뷰 한 건 (작성·수정 직후 응답용)
+    public Optional<ReviewRow> findRow(Long reviewId) {
+        ReviewRow row = factory
+                .select(Projections.constructor(ReviewRow.class,
+                        reviewEntity, orderItemEntity.optionName, memberEntity.nickname, memberEntity.status))
+                .from(reviewEntity, orderItemEntity, memberEntity)
+                .where(reviewEntity.reviewId.eq(reviewId),
+                        orderItemEntity.orderItemId.eq(reviewEntity.orderItemId),
+                        memberEntity.memberId.eq(reviewEntity.memberId))
+                .fetchOne();
+        return Optional.ofNullable(row);
     }
 
     // 정렬: rating = 평점 높은 순, 그 밖의 값은 최신순. 같으면 번호 내림차순

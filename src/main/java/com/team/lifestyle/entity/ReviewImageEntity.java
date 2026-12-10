@@ -23,4 +23,12 @@ public class ReviewImageEntity {
     private Long reviewId;
     private String imagePath;
     private Integer sortOrder;
+
+    public static ReviewImageEntity create(Long reviewId, String imagePath, int sortOrder) {
+        ReviewImageEntity image = new ReviewImageEntity();
+        image.reviewId = reviewId;
+        image.imagePath = imagePath;
+        image.sortOrder = sortOrder;
+        return image;
+    }
 }

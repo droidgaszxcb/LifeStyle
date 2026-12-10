@@ -21,24 +21,32 @@ public class ReviewDto {
     private final String content;
     private final String writerNickname;
     private final String optionName;
-    private final List<String> imageUrls;
+    private final List<ImageInfo> images;
     private final LocalDateTime createdAt;
     private final boolean edited;
+    // 로그인한 회원이 쓴 리뷰인지 (화면에서 수정·삭제 버튼 표시용)
+    private final boolean mine;
+
+    // 사진 번호는 리뷰 수정 때 남길 사진(keepImageIds)을 고르는 데 쓴다
+    public record ImageInfo(Long reviewImageId, String imageUrl) {
+    }
 
     private ReviewDto(Long reviewId, int rating, String content, String writerNickname, String optionName,
-            List<String> imageUrls, LocalDateTime createdAt, boolean edited) {
+            List<ImageInfo> images, LocalDateTime createdAt, boolean edited, boolean mine) {
         this.reviewId = reviewId;
         this.rating = rating;
         this.content = content;
         this.writerNickname = writerNickname;
         this.optionName = optionName;
-        this.imageUrls = imageUrls;
+        this.images = images;
         this.createdAt = createdAt;
         this.edited = edited;
+        this.mine = mine;
     }
 
-    // imageUrls는 Service가 사진 테이블에서 한 번에 찾아 넘겨준다 (사진이 없으면 빈 목록)
-    public static ReviewDto from(ReviewRow row, List<String> imageUrls) {
+    // images는 Service가 사진 테이블에서 한 번에 찾아 넘겨준다 (사진이 없으면 빈 목록)
+    // loginMemberId: 로그인한 회원 번호 (비로그인이면 null)
+    public static ReviewDto from(ReviewRow row, List<ImageInfo> images, Long loginMemberId) {
         ReviewEntity review = row.review();
         String writer = row.memberStatus() == MemberStatus.WITHDRAWN || row.nickname() == null
                 ? WITHDRAWN_WRITER
@@ -50,9 +58,10 @@ public class ReviewDto {
                 review.getContent(),
                 writer,
                 row.optionName(),
-                imageUrls,
+                images,
                 review.getCreatedAt(),
                 // 수정한 적이 있으면 화면에 '수정됨' 표시용
-                review.getUpdatedAt() != null && review.getUpdatedAt().isAfter(review.getCreatedAt()));
+                review.getUpdatedAt() != null && review.getUpdatedAt().isAfter(review.getCreatedAt()),
+                loginMemberId != null && loginMemberId.equals(review.getMemberId()));
     }
 }

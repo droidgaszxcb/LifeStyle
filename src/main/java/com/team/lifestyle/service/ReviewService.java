@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.team.lifestyle.dto.PageResponseDto;
 import com.team.lifestyle.dto.ReviewDto;
+import com.team.lifestyle.dto.ReviewDto.ImageInfo;
 import com.team.lifestyle.entity.ReviewImageEntity;
 import com.team.lifestyle.enums.ProductSaleStatus;
 import com.team.lifestyle.exception.BusinessException;
@@ -38,7 +39,8 @@ public class ReviewService {
     private String imageBaseUrl;
 
     @Transactional(readOnly = true)
-    public PageResponseDto<ReviewDto> getReviews(Long productId, int page, int size, String sort) {
+    // loginMemberId: 로그인한 회원 번호 (비로그인이면 null). 내가 쓴 리뷰에 mine=true 표시
+    public PageResponseDto<ReviewDto> getReviews(Long productId, int page, int size, String sort, Long loginMemberId) {
         // 상품 상세와 같이: 없거나 삭제된 상품이면 404
         boolean productExists = productRepository.findById(productId)
                 .filter(product -> product.getSaleStatus() != ProductSaleStatus.DELETED)
@@ -51,26 +53,34 @@ public class ReviewService {
         PageRequest pageRequest = PageResponseDto.toPageRequest(page, size, Sort.unsorted());
         Page<ReviewRow> result = reviewQueryRepository.findByProduct(productId, sort, pageRequest);
 
-        Map<Long, List<String>> imageUrls = findImageUrls(result.getContent());
-
-        return PageResponseDto.from(result,
-                row -> ReviewDto.from(row, imageUrls.getOrDefault(row.review().getReviewId(), List.of())));
-    }
-
-    // 이번 페이지 리뷰들의 사진을 한 번에 조회해서 리뷰 번호 → 사진 주소 목록으로 정리
-    private Map<Long, List<String>> findImageUrls(List<ReviewRow> rows) {
-        List<Long> reviewIds = rows.stream()
+        List<Long> reviewIds = result.getContent().stream()
                 .map(row -> row.review().getReviewId())
                 .toList();
+        Map<Long, List<ImageInfo>> images = findImages(reviewIds);
 
-        Map<Long, List<String>> urls = new HashMap<>();
+        return PageResponseDto.from(result,
+                row -> ReviewDto.from(row, images.getOrDefault(row.review().getReviewId(), List.of()), loginMemberId));
+    }
+
+    // 리뷰 한 건 (작성·수정 직후 응답용)
+    @Transactional(readOnly = true)
+    public ReviewDto getReview(Long reviewId, Long loginMemberId) {
+        ReviewRow row = reviewQueryRepository.findRow(reviewId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.REVIEW_NOT_FOUND));
+        List<ImageInfo> images = findImages(List.of(reviewId)).getOrDefault(reviewId, List.of());
+        return ReviewDto.from(row, images, loginMemberId);
+    }
+
+    // 리뷰들의 사진을 한 번에 조회해서 리뷰 번호 → 사진 목록으로 정리
+    private Map<Long, List<ImageInfo>> findImages(List<Long> reviewIds) {
+        Map<Long, List<ImageInfo>> urls = new HashMap<>();
         if (reviewIds.isEmpty()) {
             return urls;
         }
 
         for (ReviewImageEntity image : reviewImageRepository.findByReviewIdInOrderBySortOrderAsc(reviewIds)) {
             urls.computeIfAbsent(image.getReviewId(), reviewId -> new ArrayList<>())
-                    .add(imageBaseUrl + image.getImagePath());
+                    .add(new ImageInfo(image.getReviewImageId(), imageBaseUrl + image.getImagePath()));
         }
         return urls;
     }

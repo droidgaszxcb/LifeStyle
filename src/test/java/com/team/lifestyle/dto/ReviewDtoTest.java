@@ -10,6 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.team.lifestyle.dto.ReviewDto.ImageInfo;
 import com.team.lifestyle.entity.ReviewEntity;
 import com.team.lifestyle.enums.MemberStatus;
 import com.team.lifestyle.repository.ReviewQueryRepository.ReviewRow;
@@ -21,7 +22,7 @@ class ReviewDtoTest {
 
     private ReviewEntity review(LocalDateTime updatedAt) {
         return TestEntities.create(ReviewEntity.class,
-                "reviewId", 1L, "rating", 5, "content", "좋아요",
+                "reviewId", 1L, "memberId", 2L, "rating", 5, "content", "좋아요",
                 "createdAt", CREATED, "updatedAt", updatedAt);
     }
 
@@ -30,12 +31,25 @@ class ReviewDtoTest {
     void activeMemberShowsNickname() {
         ReviewRow row = new ReviewRow(review(CREATED), "블랙 / L", "민수", MemberStatus.ACTIVE);
 
-        ReviewDto dto = ReviewDto.from(row, List.of("/images/a.jpg"));
+        List<ImageInfo> images = List.of(new ImageInfo(7L, "/images/a.jpg"));
+
+        ReviewDto dto = ReviewDto.from(row, images, null);
 
         assertEquals("민수", dto.getWriterNickname());
         assertEquals("블랙 / L", dto.getOptionName());
         assertEquals(5, dto.getRating());
-        assertEquals(List.of("/images/a.jpg"), dto.getImageUrls());
+        assertEquals(images, dto.getImages());
+    }
+
+    @Test
+    @DisplayName("로그인한 회원이 쓴 리뷰만 mine=true (비로그인은 항상 false)")
+    void mineOnlyForWriter() {
+        // review()의 작성자는 2번 회원
+        ReviewRow row = new ReviewRow(review(CREATED), "M", "민수", MemberStatus.ACTIVE);
+
+        assertTrue(ReviewDto.from(row, List.of(), 2L).isMine());
+        assertFalse(ReviewDto.from(row, List.of(), 3L).isMine());
+        assertFalse(ReviewDto.from(row, List.of(), null).isMine());
     }
 
     @Test
@@ -43,7 +57,7 @@ class ReviewDtoTest {
     void withdrawnMemberIsHidden() {
         ReviewRow row = new ReviewRow(review(CREATED), "블랙 / L", "민수", MemberStatus.WITHDRAWN);
 
-        assertEquals("탈퇴한 회원", ReviewDto.from(row, List.of()).getWriterNickname());
+        assertEquals("탈퇴한 회원", ReviewDto.from(row, List.of(), null).getWriterNickname());
     }
 
     @Test
@@ -51,7 +65,7 @@ class ReviewDtoTest {
     void nullNicknameIsHidden() {
         ReviewRow row = new ReviewRow(review(CREATED), "블랙 / L", null, MemberStatus.ACTIVE);
 
-        assertEquals("탈퇴한 회원", ReviewDto.from(row, List.of()).getWriterNickname());
+        assertEquals("탈퇴한 회원", ReviewDto.from(row, List.of(), null).getWriterNickname());
     }
 
     @Test
@@ -63,6 +77,6 @@ class ReviewDtoTest {
     }
 
     private ReviewDto dto(LocalDateTime updatedAt) {
-        return ReviewDto.from(new ReviewRow(review(updatedAt), "M", "민수", MemberStatus.ACTIVE), List.of());
+        return ReviewDto.from(new ReviewRow(review(updatedAt), "M", "민수", MemberStatus.ACTIVE), List.of(), null);
     }
 }

@@ -10,4 +10,6 @@ public interface ReviewImageRepository extends JpaRepository<ReviewImageEntity, 
 
     // 여러 리뷰의 사진을 한 번에 (리뷰 목록 한 페이지분)
     List<ReviewImageEntity> findByReviewIdInOrderBySortOrderAsc(List<Long> reviewIds);
+
+    List<ReviewImageEntity> findByReviewIdOrderBySortOrderAsc(Long reviewId);
 }
