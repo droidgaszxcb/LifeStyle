@@ -33,6 +33,12 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
     int cancelIfStatusIn(@Param("orderId") Long orderId, @Param("allowed") Collection<OrderStatus> allowed,
             @Param("canceled") OrderStatus canceled, @Param("now") LocalDateTime now);
 
+    // 관리자 배송 상태 변경: 지금 상태가 from일 때만 to로. 바뀐 줄 수(0 또는 1)
+    // 두 번 눌러도, 그 사이 회원이 취소해도 두 번째 요청은 0이 돼서 단계를 건너뛰지 않는다
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update OrderEntity o set o.orderStatus = :to where o.orderId = :orderId and o.orderStatus = :from")
+    int changeStatusIf(@Param("orderId") Long orderId, @Param("from") OrderStatus from, @Param("to") OrderStatus to);
+
     // 같은 결제 요청(requestId)으로 이미 만든 주문 (UNIQUE(memberId, requestKey))
     Optional<OrderEntity> findByMemberIdAndRequestKey(Long memberId, String requestKey);
 
