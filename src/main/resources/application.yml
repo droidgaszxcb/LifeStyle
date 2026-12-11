@@ -64,6 +64,25 @@ app:
   image:
     upload-dir: C:/lifestyle/uploads/
     base-url: /images/
+# 가상 피팅 인물 이미지 임시 저장소
+  fitting:
+    temp-dir: ${FITTING_TEMP_DIR:C:/lifestyle/private/fitting}
+
+  ai:
+    fitting:
+      provider: ${FITTING_PROVIDER:openai}
+
+    furniture:
+      provider: ${FURNITURE_PROVIDER:openai}
+
+    openai:
+      image-model: ${OPENAI_IMAGE_MODEL:gpt-image-2.6-sunburst}
+
+    fashn:
+      api-key: ${FASHN_API_KEY}
+      base-url: https://api.fashn.ai/v1
+      generation-mode: balanced
+      resolution: 1k
 
 server:
   port: ${SERVER_PORT:8080}

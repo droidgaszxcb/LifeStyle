@@ -2,12 +2,14 @@ package com.team.lifestyle.repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.team.lifestyle.dto.VirtualFittingInfoDto;
 import com.team.lifestyle.entity.ProductEntity;
 import com.team.lifestyle.enums.ProductOptionStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
@@ -31,4 +33,22 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
     int closeSoldOut(@Param("productIds") Collection<Long> productIds, @Param("onSale") ProductSaleStatus onSale,
             @Param("soldOut") ProductSaleStatus soldOut, @Param("optionOnSale") ProductOptionStatus optionOnSale,
             @Param("now") LocalDateTime now);
+
+    @Query(value = """
+	        SELECT po.productOptionId,
+	               categoryType AS fittingSlot,
+	               pi.imagePath
+	        FROM tblProductOption po
+	        JOIN tblProduct p
+	          ON p.productId = po.productId
+	        JOIN tblCategory c
+	          ON c.categoryId = p.categoryId
+	        JOIN tblProductImage pi
+	          ON pi.productId = po.productId
+	         AND pi.productColorId = po.productColorId
+	         AND pi.imageType = 'FITTING'
+	        WHERE po.productOptionId IN (:optionIds)
+	          AND p.saleStatus IN ('ON_SALE', 'SOLD_OUT')
+	        """, nativeQuery = true)
+	List<VirtualFittingInfoDto> getVirtualFittingInfo(@Param("optionIds") List<Long> optionIds);
 }
