@@ -35,4 +35,13 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
 
     // 같은 결제 요청(requestId)으로 이미 만든 주문 (UNIQUE(memberId, requestKey))
     Optional<OrderEntity> findByMemberIdAndRequestKey(Long memberId, String requestKey);
+
+    // 회원 탈퇴 가능 여부: 진행 중(주문 완료·배송 준비·배송 중)인 주문이 있는지
+    boolean existsByMemberIdAndOrderStatusIn(Long memberId, Collection<OrderStatus> statuses);
+
+    // 회원 탈퇴: 지난 주문에 복사해 둔 받는 사람·주소를 비운다 (주문 금액·상품 기록은 남김)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update OrderEntity o set o.recipientName = null, o.recipientPhone = null, o.postalCode = null, "
+            + "o.address = null, o.detailAddress = null, o.deliveryRequest = null where o.memberId = :memberId")
+    int clearShippingByMemberId(@Param("memberId") Long memberId);
 }

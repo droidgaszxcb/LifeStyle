@@ -1,9 +1,29 @@
 package com.team.lifestyle.repository;
 
+import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.team.lifestyle.entity.MemberEntity;
 
+import jakarta.persistence.LockModeType;
+
 public interface MemberRepository extends JpaRepository<MemberEntity, Long>{
 
+	// 닉네임 중복 확인 (최종 보장은 DB의 UNIQUE(nickname))
+	boolean existsByNickname(String nickname);
+
+	// 탈퇴: 회원 행을 잠가서 탈퇴 요청이 동시에 두 번 와도 한 번만 처리
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from MemberEntity m where m.memberId = :memberId")
+	Optional<MemberEntity> findForUpdate(@Param("memberId") Long memberId);
+
+	// 탈퇴: AI 사용 기록은 통계용으로 남기고 회원 번호만 비운다 (명세 F-MYP-05)
+	@Modifying
+	@Query(value = "UPDATE tblAiUsage SET memberId = NULL WHERE memberId = :memberId", nativeQuery = true)
+	int clearAiUsageMember(@Param("memberId") Long memberId);
 }
