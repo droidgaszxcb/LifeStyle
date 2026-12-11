@@ -25,6 +25,7 @@ import org.springframework.http.MediaType;
 import com.team.lifestyle.config.SecurityConfig;
 import com.team.lifestyle.dto.CustomOAuth2User;
 import com.team.lifestyle.dto.OrderCancelRequest;
+import com.team.lifestyle.dto.OrderCreateRequest;
 import com.team.lifestyle.dto.OrderLineRequest;
 import com.team.lifestyle.dto.OrderPreviewRequest;
 import com.team.lifestyle.dto.OAuth2MemberDto;
@@ -143,5 +144,23 @@ class OrderControllerTest {
                 .andExpect(status().isOk());
 
         verify(orderCreateService).preview(2L, new OrderPreviewRequest("CART", List.of(new OrderLineRequest(51L, 2))));
+    }
+
+    @Test
+    @DisplayName("결제하기: CSRF 필요, 201, 세션 회원 번호와 본문을 넘긴다")
+    void create() throws Exception {
+        String body = "{\"requestId\":\"req-1\",\"path\":\"DIRECT\",\"items\":[{\"optionId\":51,\"quantity\":1}],"
+                + "\"recipientName\":\"kim\",\"recipientPhone\":\"010-1234-5678\",\"postalCode\":\"04524\","
+                + "\"address\":\"seoul\",\"paymentMethod\":\"CARD\"}";
+
+        mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON).content(body)
+                .with(oauth2Login().oauth2User(member(2L))))
+                .andExpect(status().isForbidden()); // CSRF 없음
+        mockMvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON).content(body)
+                .with(oauth2Login().oauth2User(member(2L))).with(csrf()))
+                .andExpect(status().isCreated());
+
+        verify(orderCreateService).create(2L, new OrderCreateRequest("req-1", "DIRECT", List.of(new OrderLineRequest(51L, 1)),
+                "kim", "010-1234-5678", "04524", "seoul", null, null, "CARD", null, null, null));
     }
 }

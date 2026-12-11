@@ -137,7 +137,8 @@ public class AddressService {
                 + digits.substring(digits.length() - 4);
     }
 
-    private String phone(String value, List<FieldErrorDto> errors) {
+    // 아래 검사 도우미들은 주문 배송지 검사(OrderCreateService)도 같이 쓴다 (규칙이 항상 같도록)
+    static String phone(String value, List<FieldErrorDto> errors) {
         if (value == null || value.isBlank()) {
             errors.add(new FieldErrorDto("recipientPhone", "연락처를 입력해 주세요."));
             return null;
@@ -149,7 +150,7 @@ public class AddressService {
         return normalized;
     }
 
-    private String postalCode(String value, List<FieldErrorDto> errors) {
+    static String postalCode(String value, List<FieldErrorDto> errors) {
         String code = value == null ? "" : value.strip();
         if (!POSTAL_CODE.matcher(code).matches()) {
             errors.add(new FieldErrorDto("postalCode", "우편번호는 숫자 5자리입니다."));
@@ -158,7 +159,7 @@ public class AddressService {
         return code;
     }
 
-    private String required(String value, String field, String label, int maxLength, List<FieldErrorDto> errors) {
+    static String required(String value, String field, String label, int maxLength, List<FieldErrorDto> errors) {
         String text = value == null ? "" : value.strip();
         if (text.isEmpty()) {
             errors.add(new FieldErrorDto(field, label + particle(label, "을", "를") + " 입력해 주세요."));
@@ -172,7 +173,7 @@ public class AddressService {
     }
 
     // 비어 있으면 null (상세 주소 없음)
-    private String optional(String value, String field, String label, int maxLength, List<FieldErrorDto> errors) {
+    static String optional(String value, String field, String label, int maxLength, List<FieldErrorDto> errors) {
         if (value == null || value.isBlank()) {
             return null;
         }

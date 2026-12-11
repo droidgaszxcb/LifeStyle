@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.team.lifestyle.entity.ProductEntity;
+import com.team.lifestyle.enums.ProductOptionStatus;
 import com.team.lifestyle.enums.ProductSaleStatus;
 
 // 상품 목록 검색(필터)은 ProductQueryRepository(QueryDSL)에서 한다
@@ -20,4 +21,14 @@ public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
             + "where p.productId in :productIds and p.saleStatus = :soldOut")
     int reopenSoldOut(@Param("productIds") Collection<Long> productIds, @Param("soldOut") ProductSaleStatus soldOut,
             @Param("onSale") ProductSaleStatus onSale, @Param("now") LocalDateTime now);
+
+    // 결제하기: 살 수 있는 옵션(사용 중 + 판매중 + 재고 > 0)이 하나도 안 남은 상품을 품절(SOLD_OUT)로 (명세 F-ORD-03)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ProductEntity p set p.saleStatus = :soldOut, p.updatedAt = :now "
+            + "where p.productId in :productIds and p.saleStatus = :onSale "
+            + "and not exists (select o.productOptionId from ProductOptionEntity o where o.productId = p.productId "
+            + "and o.enabled = 'Y' and o.optionStatus = :optionOnSale and o.stock > 0)")
+    int closeSoldOut(@Param("productIds") Collection<Long> productIds, @Param("onSale") ProductSaleStatus onSale,
+            @Param("soldOut") ProductSaleStatus soldOut, @Param("optionOnSale") ProductOptionStatus optionOnSale,
+            @Param("now") LocalDateTime now);
 }

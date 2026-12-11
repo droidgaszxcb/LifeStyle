@@ -42,6 +42,17 @@ public class PaymentEntity {
 
     private LocalDateTime cancelledAt;
 
+    // 결제하기: 모의 결제라 요청이 오면 바로 결제 완료(PAID)
+    public static PaymentEntity paid(Long orderId, Long amount, PaymentMethod method, LocalDateTime now) {
+        PaymentEntity payment = new PaymentEntity();
+        payment.orderId = orderId;
+        payment.paymentAmount = amount;
+        payment.paymentStatus = PaymentStatus.PAID;
+        payment.paymentMethod = method;
+        payment.paidAt = now;
+        return payment;
+    }
+
     // 주문 취소와 함께 결제도 취소 (모의 결제라 실제 환불 연동은 없다)
     public void cancel(LocalDateTime now) {
         if (paymentStatus == PaymentStatus.CANCELED) {

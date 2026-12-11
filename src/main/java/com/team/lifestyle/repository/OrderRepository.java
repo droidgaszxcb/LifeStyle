@@ -2,6 +2,7 @@ package com.team.lifestyle.repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,4 +32,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
             + "where o.orderId = :orderId and o.orderStatus in :allowed")
     int cancelIfStatusIn(@Param("orderId") Long orderId, @Param("allowed") Collection<OrderStatus> allowed,
             @Param("canceled") OrderStatus canceled, @Param("now") LocalDateTime now);
+
+    // 같은 결제 요청(requestId)으로 이미 만든 주문 (UNIQUE(memberId, requestKey))
+    Optional<OrderEntity> findByMemberIdAndRequestKey(Long memberId, String requestKey);
 }
