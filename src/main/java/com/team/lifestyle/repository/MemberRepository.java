@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.team.lifestyle.entity.MemberEntity;
+import com.team.lifestyle.enums.MemberStatus;
 
 import jakarta.persistence.LockModeType;
 
@@ -16,6 +17,10 @@ public interface MemberRepository extends JpaRepository<MemberEntity, Long>{
 
 	// 닉네임 중복 확인 (최종 보장은 DB의 UNIQUE(nickname))
 	boolean existsByNickname(String nickname);
+
+	// 세션 확인용: 상태만 가볍게 조회 (MemberStatusFilter가 로그인한 요청마다 사용)
+	@Query("select m.status from MemberEntity m where m.memberId = :memberId")
+	Optional<MemberStatus> findStatusById(@Param("memberId") Long memberId);
 
 	// 탈퇴: 회원 행을 잠가서 탈퇴 요청이 동시에 두 번 와도 한 번만 처리
 	@Lock(LockModeType.PESSIMISTIC_WRITE)

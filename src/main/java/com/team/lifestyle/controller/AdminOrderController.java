@@ -37,16 +37,17 @@ public class AdminOrderController {
 
     @Operation(summary = "주문 목록",
             description = "전체 회원의 주문을 최신순으로. status = ORDERED / PREPARING / SHIPPING / DELIVERED / CANCELED, "
-                    + "from·to = 주문일(2026-12-01, 종료일 포함), keyword = 주문번호 또는 주문자 닉네임·이름·이메일 일부. 모두 선택")
+                    + "from·to = 주문일(2026-12-01, 종료일 포함), keyword = 주문번호 또는 주문자 닉네임·이름·이메일 일부, memberId = 한 회원의 주문만(회원 상세 화면). 모두 선택")
     @GetMapping
     public PageResponseDto<AdminOrderSummaryDto> getOrders(
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "from", required = false) String from,
             @RequestParam(name = "to", required = false) String to,
             @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "memberId", required = false) Long memberId,
             @RequestParam(name = "page", defaultValue = "1") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
-        return adminOrderService.getOrders(status, from, to, keyword, page, size);
+        return adminOrderService.getOrders(status, from, to, keyword, memberId, page, size);
     }
 
     @Operation(summary = "주문 상세",

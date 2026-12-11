@@ -20,6 +20,8 @@ public enum ErrorCode {
 
 	// 업무별 (필요할 때 추가)
 	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."),
+	MEMBER_SUSPENDED(HttpStatus.UNAUTHORIZED, "이용이 정지된 계정입니다. 로그아웃되었습니다."),
+	MEMBER_STATUS_NOT_CHANGEABLE(HttpStatus.CONFLICT, "회원 상태를 바꿀 수 없습니다."),
 	PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "상품을 찾을 수 없습니다."),
 	OUT_OF_STOCK(HttpStatus.CONFLICT, "재고가 부족합니다."),
 	ORDER_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "주문 상품을 찾을 수 없습니다."),
@@ -28,6 +30,10 @@ public enum ErrorCode {
 	REVIEW_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 리뷰를 작성한 주문 상품입니다."),
 	OPTION_NOT_FOUND(HttpStatus.NOT_FOUND, "상품 옵션을 찾을 수 없습니다."),
 	CART_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "장바구니 항목을 찾을 수 없습니다."),
+	CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "카테고리를 찾을 수 없습니다."),
+	TAG_NOT_FOUND(HttpStatus.NOT_FOUND, "태그를 찾을 수 없습니다."),
+	TAG_GROUP_NOT_FOUND(HttpStatus.NOT_FOUND, "태그 분류를 찾을 수 없습니다."),
+	DUPLICATE_TAG(HttpStatus.CONFLICT, "같은 분류에 같은 이름의 태그가 있습니다."),
 	DUPLICATE_NICKNAME(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
 	WITHDRAW_NOT_ALLOWED(HttpStatus.CONFLICT, "지금은 탈퇴할 수 없습니다."),
 	NOT_PURCHASABLE(HttpStatus.CONFLICT, "구매할 수 없는 상품입니다."),

@@ -105,13 +105,13 @@ class AdminOrderServiceTest {
     void getOrders() {
         PageRequest firstPage = PageRequest.of(0, 20);
         when(adminOrderQueryRepository.search(OrderStatus.ORDERED, LocalDateTime.of(2026, 12, 1, 0, 0),
-                LocalDateTime.of(2026, 12, 9, 0, 0), "도시", firstPage))
+                LocalDateTime.of(2026, 12, 9, 0, 0), "도시", null, firstPage))
                 .thenReturn(new PageImpl<>(List.of(order(ORDER, OrderStatus.ORDERED), order(2L, OrderStatus.ORDERED)), firstPage, 2));
         when(orderService.itemsByOrder(List.of(ORDER, 2L))).thenReturn(Map.of(ORDER, List.of(item(20L), item(21L))));
         when(memberRepository.findAllById(List.of(2L))).thenReturn(List.of(member(2L, "도시남자")));
 
         PageResponseDto<AdminOrderSummaryDto> result =
-                adminOrderService.getOrders("ordered", "2026-12-01", "2026-12-08", "  도시 ", 1, 20);
+                adminOrderService.getOrders("ordered", "2026-12-01", "2026-12-08", "  도시 ", null, 1, 20);
 
         assertEquals(2, result.getTotalElements());
         AdminOrderSummaryDto first = result.getItems().get(0);
@@ -124,15 +124,15 @@ class AdminOrderServiceTest {
     @DisplayName("목록: 날짜 형식 오류·시작일이 더 늦음·없는 상태는 DB 조회 없이 400")
     void getOrdersInvalidInput() {
         BusinessException badDate = assertThrows(BusinessException.class,
-                () -> adminOrderService.getOrders(null, "2026/12/01", null, null, 1, 20));
+                () -> adminOrderService.getOrders(null, "2026/12/01", null, null, null, 1, 20));
         assertEquals("from", badDate.getErrors().get(0).field());
 
         BusinessException reversed = assertThrows(BusinessException.class,
-                () -> adminOrderService.getOrders(null, "2026-12-09", "2026-12-01", null, 1, 20));
+                () -> adminOrderService.getOrders(null, "2026-12-09", "2026-12-01", null, null, 1, 20));
         assertEquals(ErrorCode.INVALID_INPUT, reversed.getErrorCode());
 
-        assertThrows(BusinessException.class, () -> adminOrderService.getOrders("SHIPPED", null, null, null, 1, 20));
-        assertThrows(BusinessException.class, () -> adminOrderService.getOrders(null, null, null, "가".repeat(101), 1, 20));
+        assertThrows(BusinessException.class, () -> adminOrderService.getOrders("SHIPPED", null, null, null, null, 1, 20));
+        assertThrows(BusinessException.class, () -> adminOrderService.getOrders(null, null, null, "가".repeat(101), null, 1, 20));
 
         verifyNoInteractions(adminOrderQueryRepository, orderService, memberRepository);
     }

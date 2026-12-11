@@ -85,14 +85,14 @@ class AdminOrderControllerTest {
     @Test
     @DisplayName("관리자 목록: 검색 조건이 그대로 넘어가고 page 기본 1, size 기본 20")
     void list() throws Exception {
-        when(adminOrderService.getOrders("SHIPPING", "2026-12-01", "2026-12-08", "도시", 1, 20)).thenReturn(
+        when(adminOrderService.getOrders("SHIPPING", "2026-12-01", "2026-12-08", "도시", 2L, 1, 20)).thenReturn(
                 new PageResponseDto<>(List.of(new AdminOrderSummaryDto(14L, LocalDateTime.of(2026, 12, 1, 10, 0),
                         OrderStatus.SHIPPING, 100000L, 0, List.of(),
                         new AdminOrdererDto(2L, "도시남자", "김민준", "user01@example.com", MemberStatus.ACTIVE))),
                         1, 20, 1, 1));
 
         mockMvc.perform(get("/api/admin/orders").param("status", "SHIPPING").param("from", "2026-12-01")
-                .param("to", "2026-12-08").param("keyword", "도시")
+                .param("to", "2026-12-08").param("keyword", "도시").param("memberId", "2")
                 .with(oauth2Login().oauth2User(user(1L, MemberRole.ADMIN))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].orderer.nickname").value("도시남자"))

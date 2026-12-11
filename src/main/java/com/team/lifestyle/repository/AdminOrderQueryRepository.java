@@ -27,7 +27,7 @@ public class AdminOrderQueryRepository {
 
     // fromAt 이상 ~ toAt 미만 (서비스에서 "종료일 다음 날 0시"로 넘겨서 종료일 하루 전체가 들어간다)
     public Page<OrderEntity> search(OrderStatus status, LocalDateTime fromAt, LocalDateTime toAt, String keyword,
-            Pageable pageable) {
+            Long memberId, Pageable pageable) {
         BooleanBuilder where = new BooleanBuilder();
         if (status != null) {
             where.and(orderEntity.orderStatus.eq(status));
@@ -40,6 +40,9 @@ public class AdminOrderQueryRepository {
         }
         if (keyword != null) {
             where.and(keywordMatches(keyword));
+        }
+        if (memberId != null) {
+            where.and(orderEntity.memberId.eq(memberId));
         }
 
         // 주문에는 회원 번호만 있어서(연관관계 없음) 회원 번호로 직접 조인한다.

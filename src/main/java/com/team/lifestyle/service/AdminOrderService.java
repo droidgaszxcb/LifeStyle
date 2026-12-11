@@ -64,9 +64,9 @@ public class AdminOrderService {
     private final OrderStatusHistoryRepository orderStatusHistoryRepository;
     private final OrderService orderService;
 
-    // 주문 목록 (최신순). status·기간(from~to, 날짜만)·검색어(주문번호·주문자 닉네임·이름·이메일) 모두 선택
+    // 주문 목록 (최신순). status·기간(from~to, 날짜만)·검색어(주문번호·주문자 닉네임·이름·이메일)·회원 번호 모두 선택
     public PageResponseDto<AdminOrderSummaryDto> getOrders(String status, String from, String to, String keyword,
-            int page, int size) {
+            Long memberId, int page, int size) {
         // 1) 입력 검사 (DB 조회 전에)
         OrderStatus orderStatus = OrderService.parseStatus(status);
         LocalDate fromDate = parseDate("from", from);
@@ -84,7 +84,7 @@ public class AdminOrderService {
         Page<OrderEntity> orders = adminOrderQueryRepository.search(orderStatus,
                 fromDate == null ? null : fromDate.atStartOfDay(),
                 toDate == null ? null : toDate.plusDays(1).atStartOfDay(),
-                word, pageRequest);
+                word, memberId, pageRequest);
 
         // 3) 이번 페이지 주문들의 상품·주문자를 한 번씩만 조회해서 붙인다 (주문마다 조회하면 N+1)
         List<Long> orderIds = orders.getContent().stream().map(OrderEntity::getOrderId).toList();
