@@ -40,7 +40,7 @@ public class VirtualFittingController {
         return ResponseEntity.accepted().body(accepted);
     }
 
-    @GetMapping("/{taskId}")
+    @GetMapping("/{requestKey}")
     public ResponseEntity<VirtualFittingStatusDto> getFittingStatus(
             @AuthenticationPrincipal CustomOAuth2User user,
             @PathVariable String taskId) {
@@ -49,11 +49,11 @@ public class VirtualFittingController {
     	//결과 응답
     	
     	VirtualFittingStatusDto status = virtualFittingService.getStatus(user.getMemberId(), taskId);
-    	
+    	 
         return ResponseEntity.ok(status);
     }
 
-    @GetMapping("/{taskId}/result")
+    @GetMapping("/{requestKey}/result")
     public ResponseEntity<byte[]> getFittingResult(
             @AuthenticationPrincipal CustomOAuth2User user,
             @PathVariable String taskId) {

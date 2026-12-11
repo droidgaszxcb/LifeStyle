@@ -55,7 +55,7 @@ public class VirtualFittingService {
 	@Value("${app.fitting.temp-dir}")
 	private Path fittingTempDir;
 
-	@Value("${app.ai.openai.image.model}")
+	@Value("${app.ai.openai.image-model}")
 	private String imageModelName;
 	
 	private final VirtualFittingClient client;
@@ -72,13 +72,13 @@ public class VirtualFittingService {
 		// 2. 상품 조회 및 검증
         List<VirtualFittingInfoDto> items = getValidatedFittingItems(request.getOptionIds());
         
+        String requestKey = UUID.randomUUID().toString();
+        
         // 3. 인물 사진 검증 후 비공개 임시 저장
-        Path personImagePath = saveValidatedPersonImage(request.getPersonImage());
+        Path personImagePath = saveValidatedPersonImage(request.getPersonImage(), requestKey);
 
         // 4. 이용 기록 저장
-        //매개변수로 aiusage 테이블에 저장할 데이터 dto 로 담아서 보내야할듯. 보내고 나서 id값 가져오기
-        
-        String requestKey = UUID.randomUUID().toString();
+        //매개변수로 aiusage 테이블에 저장할 데이터 entity 로 담아서 보내야할듯. 보내고 나서 id값 가져오기
         
         AiUsageEntity usage = AiUsageEntity.builder()
                 .memberId(memberId)
@@ -100,7 +100,7 @@ public class VirtualFittingService {
         
         // 6. 접수 상태 반환
         VirtualFittingStatusDto response = new VirtualFittingStatusDto();
-        response.setTaskId(taskId);
+        response.setRequestKey(requestKey);
         response.setStatus("PENDING");
         
         return response;
@@ -111,7 +111,7 @@ public class VirtualFittingService {
 		return null;
 	}
 	
-	private Path saveValidatedPersonImage(MultipartFile file) {
+	private Path saveValidatedPersonImage(MultipartFile file, String requestKey) {
 		
 		// 1. 이미지 존재 및 용량 확인
 	    if (file == null || file.isEmpty()) {
@@ -142,10 +142,10 @@ public class VirtualFittingService {
 	    // 3. 파일 임시 저장
 	    try {
 	        Files.createDirectories(fittingTempDir);
-	        Path savedPath = Files.createTempFile(fittingTempDir, "person-", "." + extension);
+	        Path savedPath = fittingTempDir.resolve("person-" + requestKey + "." + extension);
 
 	        try (InputStream input = file.getInputStream()) {
-	            Files.copy(input, savedPath, StandardCopyOption.REPLACE_EXISTING);
+	            Files.copy(input, savedPath);   // REPLACE_EXISTING 없음 → 같은 이름이 있으면 예외
 	        } catch (IOException e) {
 	            Files.deleteIfExists(savedPath);
 	            throw e;

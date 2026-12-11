@@ -5,6 +5,7 @@ import java.time.ZoneId;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.team.lifestyle.dto.AiUsageDto;
 import com.team.lifestyle.entity.AiUsageEntity;
@@ -14,7 +15,6 @@ import com.team.lifestyle.exception.BusinessException;
 import com.team.lifestyle.exception.ErrorCode;
 import com.team.lifestyle.repository.AiUsageRepository;
 
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -56,4 +56,19 @@ public class AiUsageService {
 	    
 	}
 
+	@Transactional(readOnly = true)
+	public AiUsageEntity getRequest(Long memberId, String requestKey, AiFeatureType featureType) {
+	    AiUsageEntity usage = aiUsageRepository.findByRequestKeyAndEntryType(requestKey, "REQUEST")
+	            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+
+	    if (!featureType.name().equals(usage.getFeatureType())) {
+	        throw new BusinessException(ErrorCode.NOT_FOUND);
+	    }
+
+	    if (!usage.getMemberId().equals(memberId)) {
+	        throw new BusinessException(ErrorCode.FORBIDDEN);
+	    }
+	    
+	    return usage;
+	}
 }

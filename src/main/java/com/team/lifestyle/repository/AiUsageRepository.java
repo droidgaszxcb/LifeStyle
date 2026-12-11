@@ -1,6 +1,7 @@
 package com.team.lifestyle.repository;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -23,4 +24,6 @@ public interface AiUsageRepository extends JpaRepository<AiUsageEntity, Long>{
 	        @Param("memberId") Long memberId,
 	        @Param("featureType") String featureType
 	);
+
+	Optional<AiUsageEntity> findByRequestKeyAndEntryType(String requestKey, String string);
 }
