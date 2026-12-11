@@ -1,5 +1,7 @@
 package com.team.lifestyle.controller;
 
+import java.util.List;
+
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -23,6 +25,8 @@ import org.springframework.http.MediaType;
 import com.team.lifestyle.config.SecurityConfig;
 import com.team.lifestyle.dto.CustomOAuth2User;
 import com.team.lifestyle.dto.OrderCancelRequest;
+import com.team.lifestyle.dto.OrderLineRequest;
+import com.team.lifestyle.dto.OrderPreviewRequest;
 import com.team.lifestyle.dto.OAuth2MemberDto;
 import com.team.lifestyle.enums.MemberRole;
 import com.team.lifestyle.enums.MemberStatus;
@@ -30,6 +34,7 @@ import com.team.lifestyle.service.CustomOAuth2LoginSuccessHandler;
 import com.team.lifestyle.service.CustomOAuth2UserService;
 import com.team.lifestyle.exception.BusinessException;
 import com.team.lifestyle.exception.ErrorCode;
+import com.team.lifestyle.service.OrderCreateService;
 import com.team.lifestyle.service.OrderService;
 
 // Controller + 실제 보안 설정만 띄워서 로그인·권한·파라미터 전달을 확인한다 (DB 없음)
@@ -42,6 +47,7 @@ class OrderControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean private OrderService orderService;
+    @MockitoBean private OrderCreateService orderCreateService;
     @MockitoBean private CustomOAuth2UserService customOAuth2UserService;
     @MockitoBean private CustomOAuth2LoginSuccessHandler customOAuth2LoginSuccessHandler;
 
@@ -122,5 +128,20 @@ class OrderControllerTest {
                 .andExpect(status().isOk());
 
         verify(orderService).cancel(2L, 14L, new OrderCancelRequest("OTHER", "배송이 너무 늦어요"));
+    }
+
+    @Test
+    @DisplayName("주문서 작성: CSRF 필요, 세션 회원 번호와 본문을 넘긴다 (orderId로 오해하지 않는다)")
+    void preview() throws Exception {
+        String body = "{\"path\":\"CART\",\"items\":[{\"optionId\":51,\"quantity\":2}]}";
+
+        mockMvc.perform(post("/api/orders/preview").contentType(MediaType.APPLICATION_JSON).content(body)
+                .with(oauth2Login().oauth2User(member(2L))))
+                .andExpect(status().isForbidden()); // CSRF 없음
+        mockMvc.perform(post("/api/orders/preview").contentType(MediaType.APPLICATION_JSON).content(body)
+                .with(oauth2Login().oauth2User(member(2L))).with(csrf()))
+                .andExpect(status().isOk());
+
+        verify(orderCreateService).preview(2L, new OrderPreviewRequest("CART", List.of(new OrderLineRequest(51L, 2))));
     }
 }

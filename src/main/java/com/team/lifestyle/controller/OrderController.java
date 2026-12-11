@@ -12,8 +12,11 @@ import org.springframework.web.bind.annotation.RestController;
 import com.team.lifestyle.dto.CustomOAuth2User;
 import com.team.lifestyle.dto.OrderCancelRequest;
 import com.team.lifestyle.dto.OrderDetailDto;
+import com.team.lifestyle.dto.OrderPreviewDto;
+import com.team.lifestyle.dto.OrderPreviewRequest;
 import com.team.lifestyle.dto.OrderSummaryDto;
 import com.team.lifestyle.dto.PageResponseDto;
+import com.team.lifestyle.service.OrderCreateService;
 import com.team.lifestyle.service.OrderService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,6 +32,7 @@ import lombok.RequiredArgsConstructor;
 public class OrderController {
 
     private final OrderService orderService;
+    private final OrderCreateService orderCreateService;
 
     @Operation(summary = "주문 내역",
             description = "내 주문을 최신순으로 페이지 조회. status = ORDERED / PREPARING / SHIPPING / DELIVERED / CANCELED (선택). "
@@ -61,5 +65,15 @@ public class OrderController {
             @RequestBody(required = false) OrderCancelRequest request,
             @Parameter(hidden = true) @AuthenticationPrincipal CustomOAuth2User user) {
         return orderService.cancel(user.getMemberId(), orderId, request);
+    }
+
+    @Operation(summary = "주문서 작성",
+            description = "저장하지 않는다. path = CART(장바구니) / DIRECT(바로 구매), items = [{ optionId, quantity }]. "
+                    + "서버가 지금 가격·판매 상태로 다시 계산하고(배송비 0원), 저장된 배송지와 결제 수단, 결제하기에 보낼 requestId를 준다. "
+                    + "구매할 수 없는 상품이 있으면 orderable = false (상품마다 status). CART인데 장바구니에 없는 옵션이면 404")
+    @PostMapping("/preview")
+    public OrderPreviewDto preview(@RequestBody(required = false) OrderPreviewRequest request,
+            @Parameter(hidden = true) @AuthenticationPrincipal CustomOAuth2User user) {
+        return orderCreateService.preview(user.getMemberId(), request);
     }
 }
